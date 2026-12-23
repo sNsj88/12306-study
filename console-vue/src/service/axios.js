@@ -34,8 +34,7 @@ initAxios.interceptors.response.use(
     return response
   },
   (error) => {
-    console.log(error, 'error')
-    if (error.response.status === 401) {
+    if (error.response?.status === 401) {
       message.error('用户未登录或已过期！')
       window.location.href = 'login'
     }

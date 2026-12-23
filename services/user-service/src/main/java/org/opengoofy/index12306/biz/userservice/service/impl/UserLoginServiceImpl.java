@@ -148,9 +148,10 @@ public class UserLoginServiceImpl implements UserLoginService {
 
     @Override
     public void logout(String accessToken) {
-        if (StrUtil.isNotBlank(accessToken)) {
-            distributedCache.delete(accessToken);
+        if (StrUtil.isBlank(accessToken)) {
+            throw new ClientException("退出登录缺少访问凭证");
         }
+        distributedCache.delete(accessToken);
     }
 
     @Override

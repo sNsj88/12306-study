@@ -80,6 +80,46 @@
         </FormItem>
       </Form>
     </div>
+    <Divider dashed />
+    <div class="title-wrapper">
+      <div>
+        <TypographyTitle :level="5">账号注销</TypographyTitle>
+        <p>注销后原账号将无法登录。如果只是想切换账号，请使用退出登录。</p>
+      </div>
+      <Button
+        danger
+        :disabled="!state.accountName || state.contactEditType !== 'view' || state.otherEditType !== 'view'"
+        @click="state.confirmation = ''; state.showDeletion = true"
+      >注销账号</Button>
+    </div>
+    <Modal
+      :visible="state.showDeletion"
+      title="确认注销当前账号"
+      :closable="!state.deleting"
+      :mask-closable="false"
+      :keyboard="!state.deleting"
+      @cancel="state.showDeletion = false"
+    >
+      <p>即将注销账号 <strong>{{ state.accountName }}</strong>。此操作无法在页面上撤销。</p>
+      <p>用户名、手机号和邮箱将可重新注册，系统会保留注销记录。再次注册不会恢复原账号。</p>
+      <label for="deletion-confirmation">请输入“注销”确认操作</label>
+      <Input
+        id="deletion-confirmation"
+        v-model:value="state.confirmation"
+        autocomplete="off"
+        :disabled="state.deleting"
+      />
+      <template #footer>
+        <Button :disabled="state.deleting" @click="state.showDeletion = false">取消</Button>
+        <Button
+          type="primary"
+          danger
+          :loading="state.deleting"
+          :disabled="state.confirmation !== '注销' || state.deleting"
+          @click="handleDeletion"
+        >确认注销</Button>
+      </template>
+    </Modal>
   </Card>
 </template>
 
@@ -90,6 +130,7 @@ import {
   FormItem,
   TypographyTitle,
   Input,
+  Modal,
   Button,
   Divider,
   Row,
@@ -100,11 +141,15 @@ import {
 } from 'ant-design-vue'
 import { reactive, onMounted } from 'vue'
 import jsCookie from 'js-cookie'
-import { fechUserInfo, fetchUserUpdate } from '@/service'
+import { fechUserInfo, fetchUserUpdate, fetchAccountDeletion } from '@/service'
 import { REGIN_MAP, CHECK_STATUS, DISCOUNTS_TYPE } from '@/constants'
 const useForm = Form.useForm
 
 const state = reactive({
+  accountName: '',
+  showDeletion: false,
+  deleting: false,
+  confirmation: '',
   contactEditType: 'view',
   otherEditType: 'view',
   userInfoMap: [
@@ -155,6 +200,7 @@ onMounted(() => {
   fechUserInfo({ username }).then((res) => {
     const { userInfoMap, editUserInfoMap } = state
     if (res.success) {
+      state.accountName = res.data.username
       state.userInfoMap = userInfoMap.map((item) => ({
         ...item,
         value: res.data[item.key]
@@ -167,6 +213,28 @@ onMounted(() => {
     }
   })
 })
+
+const handleDeletion = async () => {
+  if (!state.showDeletion || state.deleting || state.confirmation !== '注销') return
+  state.deleting = true
+  try {
+    const result = await fetchAccountDeletion(state.accountName)
+    if (!result.success) {
+      message.error(result.message || '注销失败，请检查账号状态')
+      return
+    }
+    state.showDeletion = false
+    message.success('账号已注销')
+    window.location.replace('/login')
+  } catch (error) {
+    if (error.response?.status !== 401) {
+      message.error('无法确认注销结果，请先刷新页面核实账号状态')
+    }
+  } finally {
+    state.confirmation = ''
+    state.deleting = false
+  }
+}
 
 const handleContactEditTypeChange = () => {
   state.contactEditType = state.contactEditType === 'view' ? 'edit' : 'view'

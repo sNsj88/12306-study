@@ -40,6 +40,8 @@ public class UserTransmitFilter implements Filter {
     @Override
     public void doFilter(ServletRequest servletRequest, ServletResponse servletResponse, FilterChain filterChain) throws IOException, ServletException {
         HttpServletRequest httpServletRequest = (HttpServletRequest) servletRequest;
+        // 原业务未确认用于构建UserContext的请求头是网关验证之后添加的，还是客户端（用户）自己添加的。
+        // 但是现有业务的公开接口没有使用UserContext的场景，暂不修改。
         String userId = httpServletRequest.getHeader(UserConstant.USER_ID_KEY);
         if (StringUtils.hasText(userId)) {
             String userName = httpServletRequest.getHeader(UserConstant.USER_NAME_KEY);

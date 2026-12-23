@@ -26,6 +26,7 @@ import org.opengoofy.index12306.framework.starter.web.Results;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -59,8 +60,8 @@ public class UserLoginController {
     /**
      * 用户退出登录
      */
-    @GetMapping("/api/user-service/logout")
-    public Result<Void> logout(@RequestParam(required = false) String accessToken) {
+    @PostMapping("/api/user-service/logout")
+    public Result<Void> logout(@RequestHeader("Authorization") String accessToken) {
         userLoginService.logout(accessToken);
         return Results.success();
     }

@@ -78,7 +78,6 @@ import IconFont from '@/components/icon-font'
 import { Layout, Menu, Divider, message, Tooltip } from 'ant-design-vue'
 import { fetchLogout } from '@/service'
 import { RouterLink } from 'vue-router'
-import Cookie from 'js-cookie'
 const { SubMenu, Item } = Menu
 const { Sider } = Layout
 const props = defineProps({
@@ -89,13 +88,10 @@ const state = reactive({
   collapse: false
 })
 const logout = () => {
-  const token = Cookie.get('token')
-  fetchLogout({ accessToken: token }).then((res) => {
+  fetchLogout().then((res) => {
     if (res.success) {
       message.success('退出成功')
       location.href = 'login'
-      Cookie.remove('token')
-      Cookie.remove('username')
     }
   })
 }

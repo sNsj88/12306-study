@@ -1,3 +1,4 @@
+import Cookie from 'js-cookie'
 import http from './axios'
 
 const fetchLogin = async (body) => {
@@ -71,13 +72,39 @@ const fetchEditPassenger = async (body) => {
   })
   return data
 }
-const fetchLogout = async (body) => {
-  const { data } = await http({
-    method: 'GET',
-    url: '/api/user-service/logout',
-    data: body
-  })
+const clearLogin = () => {
   http.defaults.headers.common['Authorization'] = null
+  Cookie.remove('token')
+  Cookie.remove('username')
+  Cookie.remove('userId')
+}
+
+const fetchLogout = async () => {
+  const { data } = await http({
+    method: 'POST',
+    url: '/api/user-service/logout'
+  })
+  if (data.success) clearLogin()
+  return data
+}
+
+const fetchAccountDeletion = async (username) => {
+  const token = Cookie.get('token')
+  if (
+    !username ||
+    username !== Cookie.get('username') ||
+    !token ||
+    token !== http.defaults.headers.common['Authorization']
+  ) {
+    return { success: false, message: '登录状态已变化，请刷新页面后重试' }
+  }
+  const { data } = await http({
+    method: 'POST',
+    url: '/api/user-service/deletion',
+    // 现有后端要求比对用户名。改为按登录用户 ID 注销后移除此字段。
+    data: { username }
+  })
+  if (data.success && Cookie.get('token') === token) clearLogin()
   return data
 }
 
@@ -198,6 +225,7 @@ export {
   fetchAddPassenger,
   fetchEditPassenger,
   fetchLogout,
+  fetchAccountDeletion,
   fetchBuyTicket,
   fetchOrderBySn,
   fetchPay,
