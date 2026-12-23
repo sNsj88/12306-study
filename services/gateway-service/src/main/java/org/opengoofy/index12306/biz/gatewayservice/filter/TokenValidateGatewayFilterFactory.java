@@ -19,20 +19,26 @@ package org.opengoofy.index12306.biz.gatewayservice.filter;
 
 import com.alibaba.nacos.client.naming.utils.CollectionUtils;
 import org.opengoofy.index12306.biz.gatewayservice.config.Config;
+import org.opengoofy.index12306.biz.gatewayservice.enums.SessionStatus;
 import org.opengoofy.index12306.biz.gatewayservice.toolkit.JWTUtil;
 import org.opengoofy.index12306.biz.gatewayservice.toolkit.UserInfoDTO;
 import org.opengoofy.index12306.framework.starter.bases.constant.UserConstant;
 import org.springframework.cloud.gateway.filter.GatewayFilter;
 import org.springframework.cloud.gateway.filter.factory.AbstractGatewayFilterFactory;
+import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.http.server.reactive.ServerHttpResponse;
 import org.springframework.stereotype.Component;
-
+import org.springframework.util.StringUtils;
+import reactor.core.publisher.Mono;
+import java.util.concurrent.TimeoutException;
+import org.springframework.data.redis.RedisConnectionFailureException;
+import org.springframework.dao.QueryTimeoutException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
-import java.util.Objects;
 
 /**
  * SpringCloud Gateway Token 拦截器
@@ -41,10 +47,13 @@ import java.util.Objects;
 @Component
 public class TokenValidateGatewayFilterFactory extends AbstractGatewayFilterFactory<Config> {
 
-    public TokenValidateGatewayFilterFactory() {
+    private final ReactiveStringRedisTemplate reactiveStringRedisTemplate;
+
+    public TokenValidateGatewayFilterFactory(ReactiveStringRedisTemplate reactiveStringRedisTemplate) {
         super(Config.class);
+        this.reactiveStringRedisTemplate = reactiveStringRedisTemplate;
     }
-    // 原先业务冗余，不只是注销用户才需要传递token，token已经在Authorization传递了
+    // 原先业务冗余，token已经在Authorization传递了,且不只是注销用户才需要传递token，
 //    /**
 //     * 注销用户时需要传递 Token
 //     */
@@ -57,20 +66,51 @@ public class TokenValidateGatewayFilterFactory extends AbstractGatewayFilterFact
             String requestPath = request.getPath().toString();
             if (isPathInBlackPreList(requestPath, config.getBlackPathPre())) {
                 String token = request.getHeaders().getFirst("Authorization");
-                // TODO 需要验证 Token 是否有效，有可能用户注销了账户，但是 Token 有效期还未过
-                UserInfoDTO userInfo = JWTUtil.parseJwtToken(token);
-                if (!validateToken(userInfo)) {
+                // 需要验证 Token 是否有效，有可能用户注销了账户，但是 Token 有效期还未过
+                if (!StringUtils.hasText(token)){
                     ServerHttpResponse response = exchange.getResponse();
                     response.setStatusCode(HttpStatus.UNAUTHORIZED);
                     return response.setComplete();
                 }
-
-                ServerHttpRequest.Builder builder = exchange.getRequest().mutate().headers(httpHeaders -> {
-                    httpHeaders.set(UserConstant.USER_ID_KEY, userInfo.getUserId());
-                    httpHeaders.set(UserConstant.USER_NAME_KEY, userInfo.getUsername());
-                    httpHeaders.set(UserConstant.REAL_NAME_KEY, URLEncoder.encode(userInfo.getRealName(), StandardCharsets.UTF_8));
+                UserInfoDTO userInfo = JWTUtil.parseJwtToken(token);
+                if (userInfo == null){
+                    ServerHttpResponse response = exchange.getResponse();
+                    response.setStatusCode(HttpStatus.UNAUTHORIZED);
+                    return response.setComplete();
+                }
+                // 校验 Redis 登录记录是否存在，防止已退出或会话过期的 JWT 继续通过认证
+                return reactiveStringRedisTemplate.hasKey(token)
+                        .timeout(Duration.ofMillis(500))
+                        .map(exists -> exists ? SessionStatus.VALID : SessionStatus.INVALID)
+                        .onErrorResume(ex -> {
+                            // 如果属于 Redis 超时或连接故障
+                            if (ex instanceof TimeoutException
+                                || ex instanceof RedisConnectionFailureException
+                                || ex instanceof QueryTimeoutException){
+                                // 返回 Mono.just(SessionStatus.UNAVAILABLE)
+                                return Mono.just(SessionStatus.UNAVAILABLE);
+                            }
+                            // 其他未知异常继续向上传递
+                            return Mono.error(ex);
+                        })
+                        .flatMap(status -> {
+                    if (status == SessionStatus.INVALID) {
+                        ServerHttpResponse response = exchange.getResponse();
+                        response.setStatusCode(HttpStatus.UNAUTHORIZED);
+                        return response.setComplete();
+                    }
+                    if (status == SessionStatus.UNAVAILABLE){
+                        ServerHttpResponse response = exchange.getResponse();
+                        response.setStatusCode(HttpStatus.SERVICE_UNAVAILABLE);
+                        return response.setComplete();
+                    }
+                    ServerHttpRequest.Builder builder = exchange.getRequest().mutate().headers(httpHeaders -> {
+                        httpHeaders.set(UserConstant.USER_ID_KEY, userInfo.getUserId());
+                        httpHeaders.set(UserConstant.USER_NAME_KEY, userInfo.getUsername());
+                        httpHeaders.set(UserConstant.REAL_NAME_KEY, URLEncoder.encode(userInfo.getRealName(), StandardCharsets.UTF_8));
+                    });
+                    return chain.filter(exchange.mutate().request(builder.build()).build());
                 });
-                return chain.filter(exchange.mutate().request(builder.build()).build());
             }
             return chain.filter(exchange);
         };
@@ -83,7 +123,4 @@ public class TokenValidateGatewayFilterFactory extends AbstractGatewayFilterFact
         return blackPathPre.stream().anyMatch(requestPath::startsWith);
     }
 
-    private boolean validateToken(UserInfoDTO userInfo) {
-        return userInfo != null;
-    }
 }

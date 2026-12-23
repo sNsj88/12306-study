@@ -10,7 +10,12 @@ spring:
     nacos:
       discovery:
         server-addr: 192.168.144.100:8848
-
+  data:
+    redis:
+      host: 192.168.144.100
+      port: 6379
+      password: 123456
+      database: 0
 management:
   endpoints:
     web:
