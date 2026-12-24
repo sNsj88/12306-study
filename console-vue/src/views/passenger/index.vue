@@ -82,9 +82,8 @@ const getPassengerList = () => {
       passengerList.value =
         res.data.map((item) => ({ ...item, key: item.id })) ?? []
     })
-    .catch((err) => {
+    .catch(() => {
       loading.value = false
-      console.log(err)
     })
 }
 

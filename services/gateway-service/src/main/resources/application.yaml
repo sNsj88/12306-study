@@ -16,6 +16,32 @@ spring:
       port: 6379
       password: 123456
       database: 0
+gateway:
+  redis:
+    circuit-breaker:
+      # Redis 登录状态查询超时时间
+      query-timeout: 500ms
+
+      # 滑动窗口类型
+      sliding-window-type: COUNT_BASED
+
+      # 滑动窗口大小
+      sliding-window-size: 10
+
+      # 最小统计调用次数
+      minimum-number-of-calls: 10
+
+      # 失败率阈值（百分比）
+      failure-rate-threshold: 50
+
+      # 熔断开启后的等待时间
+      wait-duration-in-open-state: 10s
+
+      # 半开状态允许的探测调用次数
+      permitted-number-of-calls-in-half-open-state: 3
+
+      # 是否自动从开启状态转换为半开状态
+      automatic-transition-from-open-to-half-open-enabled: false
 management:
   endpoints:
     web:

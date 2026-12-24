@@ -227,7 +227,7 @@ const handleDeletion = async () => {
     message.success('账号已注销')
     window.location.replace('/login')
   } catch (error) {
-    if (error.response?.status !== 401) {
+    if (![401, 503].includes(error.response?.status)) {
       message.error('无法确认注销结果，请先刷新页面核实账号状态')
     }
   } finally {

@@ -34,7 +34,17 @@ initAxios.interceptors.response.use(
     return response
   },
   (error) => {
-    if (error.response?.status === 401) {
+    const status = error.response?.status
+    if (status === 503) {
+      // 并发请求共用一条提示，保留当前页面及登录凭证。
+      message.error({
+        key: 'service-unavailable',
+        content: error.config?.url === '/api/user-service/deletion'
+          ? '服务暂时不可用，请稍后刷新页面核实注销结果。'
+          : '服务暂时不可用，请稍后重试。',
+        duration: 4
+      })
+    } else if (status === 401) {
       message.error('用户未登录或已过期！')
       window.location.href = 'login'
     }
