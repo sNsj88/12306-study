@@ -35,7 +35,7 @@
             }}</span>
             （ <span class="price">￥{{ item?.price }}</span
             >）
-            <span>{{ item.quantity >= 1 ? '有票' : '1张票' }}</span>
+            <span>{{ item.quantity >= 1 ? '有票' : '无票' }}</span>
           </div>
         </div>
         <div class="tip">
@@ -415,20 +415,34 @@ const state = reactive({
 })
 const currPassenger = ref([])
 
+function handleBookingError(error) {
+  // 401 和 503 已由全局拦截器处理。
+  if (![401, 503].includes(error.response?.status)) {
+    message.error('请求失败，请检查网络或刷新页面。')
+  }
+}
+
 onMounted(() => {
   fetchTicketSearch({
     fromStation: query.fromStation,
     toStation: query.toStation,
     departureDate: query.departureDate
   }).then((res) => {
-    if (res.success) {
-      const currTrain = res.data.trainList.find(
-        (item) => item.trainNumber === query.trainNumber
+    if (!res.success) {
+      message.warning(res.message || '无法获取余票，请重新查询。')
+      return router.replace('/ticketSearch')
+    } else {
+      const currTrain = res.data?.trainList?.find(
+        (item) => item.trainNumber === query.trainNumber && String(item.trainId) === query.trainId
       )
+      if (!currTrain) {
+        message.warning('未找到原车次，请重新查询。')
+        return router.replace('/ticketSearch')
+      }
       state.currentSeat = currTrain.seatClassList
       state.currTrain = currTrain
     }
-  })
+  }).catch(handleBookingError)
   fetchPassengerList({ username }).then((res) => {
     if (res.success) {
       state.currPassengerList = res.data ?? []
@@ -441,7 +455,7 @@ onMounted(() => {
         keyNumber: index + 1
       }))
     }
-  })
+  }).catch(handleBookingError)
 })
 
 watch(
@@ -669,7 +683,7 @@ const handleSubmitBuyTicket = () => {
     })
     .catch((error) => {
       state.loading = false
-      console.log(error)
+      handleBookingError(error)
     })
 }
 </script>

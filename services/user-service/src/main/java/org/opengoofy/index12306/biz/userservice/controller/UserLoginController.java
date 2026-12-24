@@ -48,14 +48,15 @@ public class UserLoginController {
         return Results.success(userLoginService.login(requestParam));
     }
 
-    /**
-     * 通过 Token 检查用户是否登录
-     */
+    /*
+      通过 Token 检查用户是否登录
+     原项目业务冗余-根本没有使用
     @GetMapping("/api/user-service/check-login")
     public Result<UserLoginRespDTO> checkLogin(@RequestParam("accessToken") String accessToken) {
         UserLoginRespDTO result = userLoginService.checkLogin(accessToken);
         return Results.success(result);
     }
+    */
 
     /**
      * 用户退出登录

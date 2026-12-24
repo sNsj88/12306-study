@@ -14,6 +14,7 @@ import TikectList from '../views/order-list'
 import PersonalTicket from '../views/personalTicket'
 import PaySuccess from '../views/pay-success'
 import Cookies from 'js-cookie'
+import { loginPath } from './booking'
 const routes = [
   {
     path: '/',
@@ -145,9 +146,7 @@ router.beforeEach(async (to, from) => {
     (!Cookies.get('username') || !Cookies.get('token'))
   ) {
     message.error('用户未登录或已过期！')
-    return {
-      name: 'login'
-    }
+    return loginPath(to.path, to.query)
   }
 })
 

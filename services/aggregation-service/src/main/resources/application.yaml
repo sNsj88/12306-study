@@ -102,3 +102,7 @@ management:
   metrics:
     tags:
       application: ${spring.application.name}
+user:
+  login:
+    # 登录会话有效期，单位：分钟
+    ttl-minutes: 60

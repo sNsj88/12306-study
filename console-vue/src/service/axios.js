@@ -1,8 +1,12 @@
 import { message } from 'ant-design-vue'
 import Axios from 'axios'
-import Cookie from 'js-cookie'
+import { loginPath } from '../router/booking'
 
-if (Cookie.get('token')) {
+function redirectToLogin() {
+  const { pathname, search } = window.location
+  if (pathname === '/login') return
+  message.error('用户未登录或已过期！')
+  window.location.replace(loginPath(pathname, Object.fromEntries(new URLSearchParams(search))))
 }
 
 const initAxios = Axios.create({
@@ -27,9 +31,7 @@ initAxios.interceptors.request.use(
 initAxios.interceptors.response.use(
   (response) => {
     if (response.code === 401) {
-      message.error('用户未登录或已过期！')
-      // location.href = '/login'
-      window.location.href = 'login'
+      redirectToLogin()
     }
     return response
   },
@@ -45,8 +47,7 @@ initAxios.interceptors.response.use(
         duration: 4
       })
     } else if (status === 401) {
-      message.error('用户未登录或已过期！')
-      window.location.href = 'login'
+      redirectToLogin()
     }
     return Promise.reject(error)
   }

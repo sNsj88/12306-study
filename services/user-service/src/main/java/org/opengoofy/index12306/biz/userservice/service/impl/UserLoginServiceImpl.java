@@ -18,7 +18,6 @@
 package org.opengoofy.index12306.biz.userservice.service.impl;
 
 import cn.hutool.core.util.StrUtil;
-import com.alibaba.fastjson2.JSON;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import lombok.RequiredArgsConstructor;
@@ -53,6 +52,7 @@ import org.opengoofy.index12306.frameworks.starter.user.toolkit.JWTUtil;
 import org.redisson.api.RBloomFilter;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
@@ -90,6 +90,8 @@ public class UserLoginServiceImpl implements UserLoginService {
     private final DistributedCache distributedCache;
     private final AbstractChainContext<UserRegisterReqDTO> abstractChainContext;
     private final RBloomFilter<String> userRegisterCachePenetrationBloomFilter;
+    @Value("${user.login.ttl-minutes}")
+    private long loginTtlMinutes;
 
     @Override
     public UserLoginRespDTO login(UserLoginReqDTO requestParam) {
@@ -135,16 +137,18 @@ public class UserLoginServiceImpl implements UserLoginService {
                     .realName(userInfo.getRealName())
                     .accessToken(accessToken)
                     .build();
-            distributedCache.put(accessToken, JSON.toJSONString(userLogin), 30, TimeUnit.MINUTES);
+            distributedCache.put(accessToken, "1", loginTtlMinutes, TimeUnit.MINUTES);
             return userLogin;
         }
         throw new ServiceException("账号不存在或密码错误");
     }
 
+    /*
+    原项目业务冗余-根本没有使用
     @Override
     public UserLoginRespDTO checkLogin(String accessToken) {
         return distributedCache.get(accessToken, UserLoginRespDTO.class);
-    }
+    }*/
 
     @Override
     public void logout(String accessToken) {

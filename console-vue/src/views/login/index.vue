@@ -11,7 +11,8 @@ import {
 import { reactive, ref } from 'vue'
 import { fetchLogin, fetchRegister } from '../../service'
 import { UserOutlined, LockOutlined } from '@ant-design/icons-vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import { afterLogin } from '@/router/booking'
 import Cookies from 'js-cookie'
 
 const useForm = Form.useForm
@@ -99,6 +100,7 @@ const { validate: registerValidate, validateInfos: registerValidateInfos } =
 let currentAction = ref('login')
 
 const router = useRouter()
+const route = useRoute()
 
 const handleFinish = () => {
   validate().then(() => {
@@ -110,7 +112,7 @@ const handleFinish = () => {
         Cookies.set('token', res.data?.accessToken)
         Cookies.set('username', res.data?.username)
         Cookies.set('userId', res.data?.userId)
-        router.push('/ticketSearch')
+        router.replace(afterLogin(route.query))
       } else {
         message.error(res.message)
       }

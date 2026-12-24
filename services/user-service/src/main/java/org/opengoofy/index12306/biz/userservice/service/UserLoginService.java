@@ -37,13 +37,15 @@ public interface UserLoginService {
      */
     UserLoginRespDTO login(UserLoginReqDTO requestParam);
 
-    /**
-     * 通过 Token 检查用户是否登录
-     *
-     * @param accessToken 用户登录 Token 凭证
+    /*
+    原项目业务冗余-根本没有使用
+      通过 Token 检查用户是否登录
+
+      @param accessToken 用户登录 Token 凭证
      * @return 用户是否登录返回结果
-     */
+
     UserLoginRespDTO checkLogin(String accessToken);
+    */
 
     /**
      * 用户退出登录
