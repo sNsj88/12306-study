@@ -23,16 +23,8 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.opengoofy.index12306.biz.userservice.common.enums.UserChainMarkEnum;
-import org.opengoofy.index12306.biz.userservice.dao.entity.UserDO;
-import org.opengoofy.index12306.biz.userservice.dao.entity.UserDeletionDO;
-import org.opengoofy.index12306.biz.userservice.dao.entity.UserMailDO;
-import org.opengoofy.index12306.biz.userservice.dao.entity.UserPhoneDO;
-import org.opengoofy.index12306.biz.userservice.dao.entity.UserReuseDO;
-import org.opengoofy.index12306.biz.userservice.dao.mapper.UserDeletionMapper;
-import org.opengoofy.index12306.biz.userservice.dao.mapper.UserMailMapper;
-import org.opengoofy.index12306.biz.userservice.dao.mapper.UserMapper;
-import org.opengoofy.index12306.biz.userservice.dao.mapper.UserPhoneMapper;
-import org.opengoofy.index12306.biz.userservice.dao.mapper.UserReuseMapper;
+import org.opengoofy.index12306.biz.userservice.dao.entity.*;
+import org.opengoofy.index12306.biz.userservice.dao.mapper.*;
 import org.opengoofy.index12306.biz.userservice.dto.req.UserLoginReqDTO;
 import org.opengoofy.index12306.biz.userservice.dto.req.UserRegisterReqDTO;
 import org.opengoofy.index12306.biz.userservice.dto.resp.UserLoginRespDTO;
@@ -55,16 +47,13 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 import static org.opengoofy.index12306.biz.userservice.common.constant.RedisKeyConstant.*;
-import static org.opengoofy.index12306.biz.userservice.common.enums.UserRegisterErrorCodeEnum.HAS_USERNAME_NOTNULL;
-import static org.opengoofy.index12306.biz.userservice.common.enums.UserRegisterErrorCodeEnum.MAIL_REGISTERED;
-import static org.opengoofy.index12306.biz.userservice.common.enums.UserRegisterErrorCodeEnum.PHONE_REGISTERED;
-import static org.opengoofy.index12306.biz.userservice.common.enums.UserRegisterErrorCodeEnum.USER_REGISTER_FAIL;
+import static org.opengoofy.index12306.biz.userservice.common.enums.UserRegisterErrorCodeEnum.*;
 import static org.opengoofy.index12306.biz.userservice.toolkit.UserReuseUtil.hashShardingIdx;
 
 /**
@@ -86,6 +75,7 @@ public class UserLoginServiceImpl implements UserLoginService {
     private final DistributedCache distributedCache;
     private final AbstractChainContext<UserRegisterReqDTO> abstractChainContext;
     private final RBloomFilter<String> userRegisterCachePenetrationBloomFilter;
+    private final TransactionTemplate transactionTemplate;
     @Value("${user.login.ttl-minutes}")
     private long loginTtlMinutes;
     @Value("${user.deleted.ttl-minutes}")
@@ -104,37 +94,19 @@ public class UserLoginServiceImpl implements UserLoginService {
         }
         String username;
         if (mailFlag) {
-            LambdaQueryWrapper<UserMailDO> queryWrapper = Wrappers.lambdaQuery(UserMailDO.class)
-                    .eq(UserMailDO::getMail, usernameOrMailOrPhone);
-            username = Optional.ofNullable(userMailMapper.selectOne(queryWrapper))
-                    .map(UserMailDO::getUsername)
-                    .orElseThrow(() -> new ClientException("用户名/手机号/邮箱不存在"));
+            LambdaQueryWrapper<UserMailDO> queryWrapper = Wrappers.lambdaQuery(UserMailDO.class).eq(UserMailDO::getMail, usernameOrMailOrPhone);
+            username = Optional.ofNullable(userMailMapper.selectOne(queryWrapper)).map(UserMailDO::getUsername).orElseThrow(() -> new ClientException("用户名/手机号/邮箱不存在"));
         } else {
-            LambdaQueryWrapper<UserPhoneDO> queryWrapper = Wrappers.lambdaQuery(UserPhoneDO.class)
-                    .eq(UserPhoneDO::getPhone, usernameOrMailOrPhone);
-            username = Optional.ofNullable(userPhoneMapper.selectOne(queryWrapper))
-                    .map(UserPhoneDO::getUsername)
-                    .orElse(null);
+            LambdaQueryWrapper<UserPhoneDO> queryWrapper = Wrappers.lambdaQuery(UserPhoneDO.class).eq(UserPhoneDO::getPhone, usernameOrMailOrPhone);
+            username = Optional.ofNullable(userPhoneMapper.selectOne(queryWrapper)).map(UserPhoneDO::getUsername).orElse(null);
         }
         username = Optional.ofNullable(username).orElse(requestParam.getUsernameOrMailOrPhone());
-        LambdaQueryWrapper<UserDO> queryWrapper = Wrappers.lambdaQuery(UserDO.class)
-                .eq(UserDO::getUsername, username)
-                .eq(UserDO::getPassword, requestParam.getPassword())
-                .select(UserDO::getId, UserDO::getUsername, UserDO::getRealName);
+        LambdaQueryWrapper<UserDO> queryWrapper = Wrappers.lambdaQuery(UserDO.class).eq(UserDO::getUsername, username).eq(UserDO::getPassword, requestParam.getPassword()).select(UserDO::getId, UserDO::getUsername, UserDO::getRealName);
         UserDO userDO = userMapper.selectOne(queryWrapper);
         if (userDO != null) {
-            UserInfoDTO userInfo = UserInfoDTO.builder()
-                    .userId(String.valueOf(userDO.getId()))
-                    .username(userDO.getUsername())
-                    .realName(userDO.getRealName())
-                    .build();
+            UserInfoDTO userInfo = UserInfoDTO.builder().userId(String.valueOf(userDO.getId())).username(userDO.getUsername()).realName(userDO.getRealName()).build();
             String accessToken = JWTUtil.generateAccessToken(userInfo);
-            UserLoginRespDTO userLogin = UserLoginRespDTO.builder()
-                    .userId(userInfo.getUserId())
-                    .username(userInfo.getUsername())
-                    .realName(userInfo.getRealName())
-                    .accessToken(accessToken)
-                    .build();
+            UserLoginRespDTO userLogin = UserLoginRespDTO.builder().userId(userInfo.getUserId()).username(userInfo.getUsername()).realName(userInfo.getRealName()).accessToken(accessToken).build();
             distributedCache.put(accessToken, "1", loginTtlMinutes, TimeUnit.MINUTES);
             return userLogin;
         }
@@ -166,7 +138,6 @@ public class UserLoginServiceImpl implements UserLoginService {
         return true;
     }
 
-    @Transactional(rollbackFor = Exception.class)
     @Override
     public UserRegisterRespDTO register(UserRegisterReqDTO requestParam) {
         abstractChainContext.handler(UserChainMarkEnum.USER_REGISTER_FILTER.name(), requestParam);
@@ -176,39 +147,37 @@ public class UserLoginServiceImpl implements UserLoginService {
             throw new ServiceException(HAS_USERNAME_NOTNULL);
         }
         try {
-            try {
-                int inserted = userMapper.insert(BeanUtil.convert(requestParam, UserDO.class));
-                if (inserted < 1) {
-                    throw new ServiceException(USER_REGISTER_FAIL);
-                }
-            } catch (DuplicateKeyException dke) {
-                log.error("用户名 [{}] 重复注册", requestParam.getUsername());
-                throw new ServiceException(HAS_USERNAME_NOTNULL);
-            }
-            UserPhoneDO userPhoneDO = UserPhoneDO.builder()
-                    .phone(requestParam.getPhone())
-                    .username(requestParam.getUsername())
-                    .build();
-            try {
-                userPhoneMapper.insert(userPhoneDO);
-            } catch (DuplicateKeyException dke) {
-                log.error("用户 [{}] 注册手机号 [{}] 重复", requestParam.getUsername(), requestParam.getPhone());
-                throw new ServiceException(PHONE_REGISTERED);
-            }
-            if (StrUtil.isNotBlank(requestParam.getMail())) {
-                UserMailDO userMailDO = UserMailDO.builder()
-                        .mail(requestParam.getMail())
-                        .username(requestParam.getUsername())
-                        .build();
+            transactionTemplate.executeWithoutResult(status -> {
                 try {
-                    userMailMapper.insert(userMailDO);
+                    int inserted = userMapper.insert(BeanUtil.convert(requestParam, UserDO.class));
+                    if (inserted < 1) {
+                        throw new ServiceException(USER_REGISTER_FAIL);
+                    }
                 } catch (DuplicateKeyException dke) {
-                    log.error("用户 [{}] 注册邮箱 [{}] 重复", requestParam.getUsername(), requestParam.getMail());
-                    throw new ServiceException(MAIL_REGISTERED);
+                    log.error("用户名 [{}] 重复注册", requestParam.getUsername());
+                    throw new ServiceException(HAS_USERNAME_NOTNULL);
                 }
-            }
+                UserPhoneDO userPhoneDO = UserPhoneDO.builder().phone(requestParam.getPhone()).username(requestParam.getUsername()).build();
+                try {
+                    userPhoneMapper.insert(userPhoneDO);
+                } catch (DuplicateKeyException dke) {
+                    log.error("用户 [{}] 注册手机号 [{}] 重复", requestParam.getUsername(), requestParam.getPhone());
+                    throw new ServiceException(PHONE_REGISTERED);
+                }
+                if (StrUtil.isNotBlank(requestParam.getMail())) {
+                    UserMailDO userMailDO = UserMailDO.builder().mail(requestParam.getMail()).username(requestParam.getUsername()).build();
+                    try {
+                        userMailMapper.insert(userMailDO);
+                    } catch (DuplicateKeyException dke) {
+                        log.error("用户 [{}] 注册邮箱 [{}] 重复", requestParam.getUsername(), requestParam.getMail());
+                        throw new ServiceException(MAIL_REGISTERED);
+                    }
+                }
+                String username = requestParam.getUsername();
+                userReuseMapper.delete(Wrappers.update(new UserReuseDO(username)));
+            });
+            // 事务提交成功后再清理 Redis 复用状态
             String username = requestParam.getUsername();
-            userReuseMapper.delete(Wrappers.update(new UserReuseDO(username)));
             StringRedisTemplate instance = (StringRedisTemplate) distributedCache.getInstance();
             instance.opsForSet().remove(USER_REGISTER_REUSE_SHARDING + hashShardingIdx(username), username);
             // 布隆过滤器设计问题：设置多大、碰撞率以及初始容量不够了怎么办？详情查看：https://nageoffer.com/12306/question
@@ -219,7 +188,6 @@ public class UserLoginServiceImpl implements UserLoginService {
         return BeanUtil.convert(requestParam, UserRegisterRespDTO.class);
     }
 
-    @Transactional(rollbackFor = Exception.class)
     @Override
     public void deletion() {
         String username = UserContext.getUsername();
@@ -230,36 +198,34 @@ public class UserLoginServiceImpl implements UserLoginService {
         }*/
         RLock lock = redissonClient.getLock(USER_DELETION + username);
         // 加锁为什么放在 try 语句外？https://www.yuque.com/magestack/12306/pu52u29i6eb1c5wh
-        lock.lock();
+        boolean tryLock = lock.tryLock();
+        if (!tryLock) {
+            throw new ClientException("账号注销处理中，请稍后重试");
+        }
         try {
-            UserQueryRespDTO userQueryRespDTO = userService.queryUserByUsername(username);
-            UserDeletionDO userDeletionDO = UserDeletionDO.builder()
-                    .idType(userQueryRespDTO.getIdType())
-                    .idCard(userQueryRespDTO.getIdCard())
-                    .build();
-            userDeletionMapper.insert(userDeletionDO);
-            UserDO userDO = new UserDO();
-            userDO.setDeletionTime(System.currentTimeMillis());
-            userDO.setUsername(username);
-            // MyBatis Plus 不支持修改语句变更 del_flag 字段
-            userMapper.deletionUser(userDO);
-            UserPhoneDO userPhoneDO = UserPhoneDO.builder()
-                    .phone(userQueryRespDTO.getPhone())
-                    .deletionTime(System.currentTimeMillis())
-                    .build();
-            userPhoneMapper.deletionUser(userPhoneDO);
-            if (StrUtil.isNotBlank(userQueryRespDTO.getMail())) {
-                UserMailDO userMailDO = UserMailDO.builder()
-                        .mail(userQueryRespDTO.getMail())
-                        .deletionTime(System.currentTimeMillis())
-                        .build();
-                userMailMapper.deletionUser(userMailDO);
-            }
+            //手动开启事务，只让事务包裹数据库的操作，因为如果包裹redis操作，有异常redis无法回滚
+            transactionTemplate.executeWithoutResult(status -> {
+                UserQueryRespDTO userQueryRespDTO = userService.queryUserByUsername(username);
+                UserDeletionDO userDeletionDO = UserDeletionDO.builder().idType(userQueryRespDTO.getIdType()).idCard(userQueryRespDTO.getIdCard()).build();
+                userDeletionMapper.insert(userDeletionDO);
+                UserDO userDO = new UserDO();
+                userDO.setDeletionTime(System.currentTimeMillis());
+                userDO.setUsername(username);
+                // MyBatis Plus 不支持修改语句变更 del_flag 字段
+                userMapper.deletionUser(userDO);
+                UserPhoneDO userPhoneDO = UserPhoneDO.builder().phone(userQueryRespDTO.getPhone()).deletionTime(System.currentTimeMillis()).build();
+                userPhoneMapper.deletionUser(userPhoneDO);
+                if (StrUtil.isNotBlank(userQueryRespDTO.getMail())) {
+                    UserMailDO userMailDO = UserMailDO.builder().mail(userQueryRespDTO.getMail()).deletionTime(System.currentTimeMillis()).build();
+                    userMailMapper.deletionUser(userMailDO);
+                }
+                userReuseMapper.insert(new UserReuseDO(username));
+            });
+            // 事务已经提交成功，再写 Redis
+            distributedCache.put(USER_HASBEENCANCELLED_KEY + UserContext.getUserId(), "1", deletedTtlMinutes, TimeUnit.MINUTES);
             distributedCache.delete(UserContext.getToken());
-            userReuseMapper.insert(new UserReuseDO(username));
             StringRedisTemplate instance = (StringRedisTemplate) distributedCache.getInstance();
             instance.opsForSet().add(USER_REGISTER_REUSE_SHARDING + hashShardingIdx(username), username);
-            distributedCache.put(USER_HASBEENCANCELLED_KEY + UserContext.getUserId(), "1", deletedTtlMinutes, TimeUnit.MINUTES);
         } finally {
             lock.unlock();
         }
