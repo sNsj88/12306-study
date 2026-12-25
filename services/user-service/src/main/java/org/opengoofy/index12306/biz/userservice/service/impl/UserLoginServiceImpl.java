@@ -60,9 +60,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
-import static org.opengoofy.index12306.biz.userservice.common.constant.RedisKeyConstant.LOCK_USER_REGISTER;
-import static org.opengoofy.index12306.biz.userservice.common.constant.RedisKeyConstant.USER_DELETION;
-import static org.opengoofy.index12306.biz.userservice.common.constant.RedisKeyConstant.USER_REGISTER_REUSE_SHARDING;
+import static org.opengoofy.index12306.biz.userservice.common.constant.RedisKeyConstant.*;
 import static org.opengoofy.index12306.biz.userservice.common.enums.UserRegisterErrorCodeEnum.HAS_USERNAME_NOTNULL;
 import static org.opengoofy.index12306.biz.userservice.common.enums.UserRegisterErrorCodeEnum.MAIL_REGISTERED;
 import static org.opengoofy.index12306.biz.userservice.common.enums.UserRegisterErrorCodeEnum.PHONE_REGISTERED;
@@ -90,6 +88,8 @@ public class UserLoginServiceImpl implements UserLoginService {
     private final RBloomFilter<String> userRegisterCachePenetrationBloomFilter;
     @Value("${user.login.ttl-minutes}")
     private long loginTtlMinutes;
+    @Value("${user.deleted.ttl-minutes}")
+    private long deletedTtlMinutes;
 
     @Override
     public UserLoginRespDTO login(UserLoginReqDTO requestParam) {
@@ -259,6 +259,7 @@ public class UserLoginServiceImpl implements UserLoginService {
             userReuseMapper.insert(new UserReuseDO(username));
             StringRedisTemplate instance = (StringRedisTemplate) distributedCache.getInstance();
             instance.opsForSet().add(USER_REGISTER_REUSE_SHARDING + hashShardingIdx(username), username);
+            distributedCache.put(USER_HASBEENCANCELLED_KEY + UserContext.getUserId(), "1", deletedTtlMinutes, TimeUnit.MINUTES);
         } finally {
             lock.unlock();
         }

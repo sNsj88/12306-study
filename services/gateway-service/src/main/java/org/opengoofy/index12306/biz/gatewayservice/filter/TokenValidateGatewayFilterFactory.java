@@ -29,7 +29,9 @@ import org.opengoofy.index12306.biz.gatewayservice.toolkit.UserInfoDTO;
 import org.opengoofy.index12306.framework.starter.bases.constant.UserConstant;
 import org.springframework.cloud.gateway.filter.GatewayFilter;
 import org.springframework.cloud.gateway.filter.factory.AbstractGatewayFilterFactory;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.http.server.reactive.ServerHttpResponse;
@@ -85,11 +87,23 @@ public class TokenValidateGatewayFilterFactory extends AbstractGatewayFilterFact
                     response.setStatusCode(HttpStatus.UNAUTHORIZED);
                     return response.setComplete();
                 }
+                DefaultRedisScript<Long> script = new DefaultRedisScript<>();
+                script.setLocation(new ClassPathResource("lua/auth_check.lua"));
+                script.setResultType(Long.class);
+                String blacklistKey = "index12306-user-service:user-deleted:" + userInfo.getUserId();
                 // 校验 Redis 登录记录是否存在，防止已退出或会话过期的 JWT 继续通过认证
-                return reactiveStringRedisTemplate.hasKey(token)
+                return reactiveStringRedisTemplate.execute(script, List.of(token, blacklistKey))
+                        .next()
+                        .defaultIfEmpty(0L)
                         .timeout(properties.getQueryTimeout())
                         .transformDeferred(CircuitBreakerOperator.of(circuitBreaker))
-                        .map(exists -> exists ? SessionStatus.VALID : SessionStatus.INVALID)
+                        .map(status ->{
+                            if (status == 1){
+                                return SessionStatus.VALID;
+                            }else {
+                                return SessionStatus.INVALID;
+                            }
+                        })
                         .onErrorResume(ex -> {
                             // 如果属于 Redis 超时或连接故障
                             if (isRedisUnavailable(ex)) {

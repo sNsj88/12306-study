@@ -42,4 +42,6 @@ public final class RedisKeyConstant {
      * 用户乘车人列表，Key Prefix + 用户名
      */
     public static final String USER_PASSENGER_LIST = "index12306-user-service:user-passenger-list:";
+
+    public static final String USER_HASBEENCANCELLED_KEY = "index12306-user-service:user-deleted:";
 }
