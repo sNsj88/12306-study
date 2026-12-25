@@ -28,8 +28,8 @@ public interface UserMailMapper extends BaseMapper<UserMailDO> {
 
     /**
      * 注销用户
-     *
      * @param userMailDO 注销用户入参
+     * @return 影响行数
      */
-    void deletionUser(UserMailDO userMailDO);
+    int deletionUser(UserMailDO userMailDO);
 }

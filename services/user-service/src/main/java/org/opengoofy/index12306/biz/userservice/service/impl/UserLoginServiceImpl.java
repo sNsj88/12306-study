@@ -191,6 +191,7 @@ public class UserLoginServiceImpl implements UserLoginService {
     @Override
     public void deletion() {
         String username = UserContext.getUsername();
+        String userId = UserContext.getUserId();
         // 只使用token中解析出来的用户信息，不给用户自己提交删除某一用户的机会或不信任前端传递传递的参数
 /*        if (!Objects.equals(username, requestParam.getUsername())) {
             // 此处严谨来说，需要上报风控中心进行异常检测
@@ -203,26 +204,55 @@ public class UserLoginServiceImpl implements UserLoginService {
             throw new ClientException("账号注销处理中，请稍后重试");
         }
         try {
-            //手动开启事务，只让事务包裹数据库的操作，因为如果包裹redis操作，有异常redis无法回滚
-            transactionTemplate.executeWithoutResult(status -> {
-                UserQueryRespDTO userQueryRespDTO = userService.queryUserByUsername(username);
+            Boolean deleted = transactionTemplate.execute(status -> {
+                UserQueryRespDTO userQueryRespDTO;
+                try {
+                    userQueryRespDTO = userService.queryUserByUsername(username);
+                } catch (ClientException e) {
+                    // 有效账号已经不存在，按已注销幂等返回
+                    return false;
+                }
+
+                long deletionTime = System.currentTimeMillis();
+                UserDO userDO = new UserDO();
+                userDO.setId(Long.valueOf(userId));
+                userDO.setUsername(username);
+                userDO.setDeletionTime(deletionTime);
+
+                // 先按 username + 不可变 userId 条件更新
+                int userAffected = userMapper.deletionUser(userDO);
+                if (userAffected == 0) {
+                    // userId 不匹配或账号已被删除：不插注销记录，不写 Redis
+                    return false;
+                }
+                if (userAffected != 1) {
+                    throw new ServiceException("注销用户失败，请稍后重试");
+                }
+
+                // 只有真正把当前账号改成了注销状态，才记录一次注销
                 UserDeletionDO userDeletionDO = UserDeletionDO.builder().idType(userQueryRespDTO.getIdType()).idCard(userQueryRespDTO.getIdCard()).build();
                 userDeletionMapper.insert(userDeletionDO);
-                UserDO userDO = new UserDO();
-                userDO.setDeletionTime(System.currentTimeMillis());
-                userDO.setUsername(username);
-                // MyBatis Plus 不支持修改语句变更 del_flag 字段
-                userMapper.deletionUser(userDO);
-                UserPhoneDO userPhoneDO = UserPhoneDO.builder().phone(userQueryRespDTO.getPhone()).deletionTime(System.currentTimeMillis()).build();
-                userPhoneMapper.deletionUser(userPhoneDO);
-                if (StrUtil.isNotBlank(userQueryRespDTO.getMail())) {
-                    UserMailDO userMailDO = UserMailDO.builder().mail(userQueryRespDTO.getMail()).deletionTime(System.currentTimeMillis()).build();
-                    userMailMapper.deletionUser(userMailDO);
+
+                UserPhoneDO userPhoneDO = UserPhoneDO.builder().phone(userQueryRespDTO.getPhone()).username(username).deletionTime(deletionTime).build();
+                if (userPhoneMapper.deletionUser(userPhoneDO) != 1) {
+                    throw new ServiceException("注销用户手机号失败，请稍后重试");
                 }
+
+                if (StrUtil.isNotBlank(userQueryRespDTO.getMail())) {
+                    UserMailDO userMailDO = UserMailDO.builder().mail(userQueryRespDTO.getMail()).username(username).deletionTime(deletionTime).build();
+                    if (userMailMapper.deletionUser(userMailDO) != 1) {
+                        throw new ServiceException("注销用户邮箱失败，请稍后重试");
+                    }
+                }
+
                 userReuseMapper.insert(new UserReuseDO(username));
+                return true;
             });
-            // 事务已经提交成功，再写 Redis
-            distributedCache.put(USER_HASBEENCANCELLED_KEY + UserContext.getUserId(), "1", deletedTtlMinutes, TimeUnit.MINUTES);
+            // 只有本次真的注销成功才写 Redis
+            if (!Boolean.TRUE.equals(deleted)) {
+                return;
+            }
+            distributedCache.put(USER_HASBEENCANCELLED_KEY + userId, "1", deletedTtlMinutes, TimeUnit.MINUTES);
             distributedCache.delete(UserContext.getToken());
             StringRedisTemplate instance = (StringRedisTemplate) distributedCache.getInstance();
             instance.opsForSet().add(USER_REGISTER_REUSE_SHARDING + hashShardingIdx(username), username);
