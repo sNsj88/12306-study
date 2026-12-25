@@ -14,6 +14,7 @@ spring:
                   - /api/user-service/query
                   - /api/user-service/logout
                   - /api/user-service/deletion
+                  - /api/user-service/update
 
         - id: index12306-ticket-service
           uri: lb://index12306-ticket${unique-name:}-service/api/ticket-service/**

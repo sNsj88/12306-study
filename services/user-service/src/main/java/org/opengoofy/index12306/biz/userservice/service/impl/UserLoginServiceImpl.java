@@ -33,7 +33,6 @@ import org.opengoofy.index12306.biz.userservice.dao.mapper.UserMailMapper;
 import org.opengoofy.index12306.biz.userservice.dao.mapper.UserMapper;
 import org.opengoofy.index12306.biz.userservice.dao.mapper.UserPhoneMapper;
 import org.opengoofy.index12306.biz.userservice.dao.mapper.UserReuseMapper;
-import org.opengoofy.index12306.biz.userservice.dto.req.UserDeletionReqDTO;
 import org.opengoofy.index12306.biz.userservice.dto.req.UserLoginReqDTO;
 import org.opengoofy.index12306.biz.userservice.dto.req.UserRegisterReqDTO;
 import org.opengoofy.index12306.biz.userservice.dto.resp.UserLoginRespDTO;
@@ -58,7 +57,6 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
@@ -223,13 +221,14 @@ public class UserLoginServiceImpl implements UserLoginService {
 
     @Transactional(rollbackFor = Exception.class)
     @Override
-    public void deletion(UserDeletionReqDTO requestParam) {
+    public void deletion() {
         String username = UserContext.getUsername();
-        if (!Objects.equals(username, requestParam.getUsername())) {
+        // 只使用token中解析出来的用户信息，不给用户自己提交删除某一用户的机会或不信任前端传递传递的参数
+/*        if (!Objects.equals(username, requestParam.getUsername())) {
             // 此处严谨来说，需要上报风控中心进行异常检测
             throw new ClientException("注销账号与登录账号不一致");
-        }
-        RLock lock = redissonClient.getLock(USER_DELETION + requestParam.getUsername());
+        }*/
+        RLock lock = redissonClient.getLock(USER_DELETION + username);
         // 加锁为什么放在 try 语句外？https://www.yuque.com/magestack/12306/pu52u29i6eb1c5wh
         lock.lock();
         try {

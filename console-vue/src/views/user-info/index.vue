@@ -218,7 +218,7 @@ const handleDeletion = async () => {
   if (!state.showDeletion || state.deleting || state.confirmation !== '注销') return
   state.deleting = true
   try {
-    const result = await fetchAccountDeletion(state.accountName)
+    const result = await fetchAccountDeletion()
     if (!result.success) {
       message.error(result.message || '注销失败，请检查账号状态')
       return
@@ -245,7 +245,6 @@ const handleOtherEditTypeChange = () => {
 
 const handleContactSubmit = () => {
   fetchUserUpdate({
-    username: username,
     mail: state.editUserInfoMap.find((item) => item.name === 'mail')?.value,
     postCode: state.editUserInfoMap.find((item) => item.name === 'postCode')
       ?.value,
@@ -267,7 +266,6 @@ const handleContactSubmit = () => {
 }
 const handleOtherSubmit = () => {
   fetchUserUpdate({
-    username: username,
     userType: state.userType
   })
     .then((res) => {

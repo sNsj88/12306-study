@@ -20,7 +20,6 @@ package org.opengoofy.index12306.biz.userservice.controller;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotEmpty;
 import lombok.RequiredArgsConstructor;
-import org.opengoofy.index12306.biz.userservice.dto.req.UserDeletionReqDTO;
 import org.opengoofy.index12306.biz.userservice.dto.req.UserRegisterReqDTO;
 import org.opengoofy.index12306.biz.userservice.dto.req.UserUpdateReqDTO;
 import org.opengoofy.index12306.biz.userservice.dto.resp.UserQueryActualRespDTO;
@@ -92,8 +91,8 @@ public class UserInfoController {
      * 注销用户
      */
     @PostMapping("/api/user-service/deletion")
-    public Result<Void> deletion(@RequestBody @Valid UserDeletionReqDTO requestParam) {
-        userLoginService.deletion(requestParam);
+    public Result<Void> deletion() {
+        userLoginService.deletion();
         return Results.success();
     }
 }

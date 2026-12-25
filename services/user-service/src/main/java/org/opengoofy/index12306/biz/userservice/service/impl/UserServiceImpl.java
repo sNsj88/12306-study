@@ -34,6 +34,7 @@ import org.opengoofy.index12306.biz.userservice.dto.resp.UserQueryRespDTO;
 import org.opengoofy.index12306.biz.userservice.service.UserService;
 import org.opengoofy.index12306.framework.starter.common.toolkit.BeanUtil;
 import org.opengoofy.index12306.framework.starter.convention.exception.ClientException;
+import org.opengoofy.index12306.frameworks.starter.user.core.UserContext;
 import org.springframework.stereotype.Service;
 
 import java.util.Objects;
@@ -90,6 +91,8 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public void update(UserUpdateReqDTO requestParam) {
+        requestParam.setId(UserContext.getUserId());
+        requestParam.setUsername(UserContext.getUsername());
         UserQueryRespDTO userQueryRespDTO = queryUserByUsername(requestParam.getUsername());
         UserDO userDO = BeanUtil.convert(requestParam, UserDO.class);
         LambdaUpdateWrapper<UserDO> userUpdateWrapper = Wrappers.lambdaUpdate(UserDO.class)
