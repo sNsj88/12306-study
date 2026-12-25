@@ -109,8 +109,10 @@ public class UserLoginServiceImpl implements UserLoginService {
             UserLoginRespDTO userLogin = UserLoginRespDTO.builder().userId(userInfo.getUserId()).username(userInfo.getUsername()).realName(userInfo.getRealName()).accessToken(accessToken).build();
             distributedCache.put(accessToken, "1", loginTtlMinutes, TimeUnit.MINUTES);
             return userLogin;
+        }else {
+            throw new ServiceException("账号不存在或密码错误");
         }
-        throw new ServiceException("账号不存在或密码错误");
+
     }
 
     /*

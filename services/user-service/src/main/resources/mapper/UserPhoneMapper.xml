@@ -23,9 +23,9 @@
     <update id="deletionUser" parameterType="org.opengoofy.index12306.biz.userservice.dao.entity.UserPhoneDO">
         update t_user_phone
         set deletion_time = #{deletionTime},
-            del_flag      = '1'
+            del_flag      = 1
         where phone = #{phone}
           and username = #{username}
-          and del_flag = '0'
+          and del_flag = 0
     </update>
 </mapper>
