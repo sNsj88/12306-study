@@ -17,9 +17,11 @@
 
 package org.opengoofy.index12306.biz.userservice.controller;
 
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.opengoofy.index12306.biz.userservice.dto.req.PassengerRemoveReqDTO;
 import org.opengoofy.index12306.biz.userservice.dto.req.PassengerReqDTO;
+import org.opengoofy.index12306.biz.userservice.dto.req.PassengerUpdateReqDTO;
 import org.opengoofy.index12306.biz.userservice.dto.resp.PassengerActualRespDTO;
 import org.opengoofy.index12306.biz.userservice.dto.resp.PassengerRespDTO;
 import org.opengoofy.index12306.biz.userservice.service.PassengerService;
@@ -90,7 +92,7 @@ public class PassengerController {
             message = "正在修改乘车人，请稍后再试..."
     )
     @PostMapping("/api/user-service/passenger/update")
-    public Result<Void> updatePassenger(@RequestBody PassengerReqDTO requestParam) {
+    public Result<Void> updatePassenger(@RequestBody @Valid PassengerUpdateReqDTO requestParam) {
         passengerService.updatePassenger(requestParam);
         return Results.success();
     }
@@ -99,7 +101,7 @@ public class PassengerController {
      * 移除乘车人
      */
     @PostMapping("/api/user-service/passenger/remove")
-    public Result<Void> removePassenger(@RequestBody PassengerRemoveReqDTO requestParam) {
+    public Result<Void> removePassenger(@RequestBody @Valid PassengerRemoveReqDTO requestParam) {
         passengerService.removePassenger(requestParam);
         return Results.success();
     }

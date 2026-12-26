@@ -33,6 +33,7 @@ import org.opengoofy.index12306.biz.userservice.dao.entity.PassengerDO;
 import org.opengoofy.index12306.biz.userservice.dao.mapper.PassengerMapper;
 import org.opengoofy.index12306.biz.userservice.dto.req.PassengerRemoveReqDTO;
 import org.opengoofy.index12306.biz.userservice.dto.req.PassengerReqDTO;
+import org.opengoofy.index12306.biz.userservice.dto.req.PassengerUpdateReqDTO;
 import org.opengoofy.index12306.biz.userservice.dto.resp.PassengerActualRespDTO;
 import org.opengoofy.index12306.biz.userservice.dto.resp.PassengerRespDTO;
 import org.opengoofy.index12306.biz.userservice.service.PassengerService;
@@ -48,7 +49,6 @@ import org.springframework.stereotype.Service;
 
 import java.util.Date;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
@@ -128,12 +128,10 @@ public class PassengerServiceImpl implements PassengerService {
     }
 
     @Override
-    public void updatePassenger(PassengerReqDTO requestParam) {
-        verifyPassenger(requestParam);
+    public void updatePassenger(PassengerUpdateReqDTO requestParam) {
         String username = UserContext.getUsername();
         try {
             PassengerDO passengerDO = BeanUtil.convert(requestParam, PassengerDO.class);
-            passengerDO.setUsername(username);
             LambdaUpdateWrapper<PassengerDO> updateWrapper = Wrappers.lambdaUpdate(PassengerDO.class)
                     .eq(PassengerDO::getUsername, username)
                     .eq(PassengerDO::getId, requestParam.getId());
@@ -162,19 +160,12 @@ public class PassengerServiceImpl implements PassengerService {
     @Override
     public void removePassenger(PassengerRemoveReqDTO requestParam) {
         String username = UserContext.getUsername();
-        PassengerDO passengerDO = selectPassenger(username, requestParam.getId());
-        if (Objects.isNull(passengerDO)) {
-            throw new ClientException("乘车人数据不存在");
-        }
         try {
             LambdaUpdateWrapper<PassengerDO> deleteWrapper = Wrappers.lambdaUpdate(PassengerDO.class)
                     .eq(PassengerDO::getUsername, username)
-                    .eq(PassengerDO::getId, requestParam.getId());
+                    .in(PassengerDO::getId, requestParam.getIds());
             // 逻辑删除，修改数据库表记录 del_flag
-            int deleted = passengerMapper.delete(deleteWrapper);
-            if (!SqlHelper.retBool(deleted)) {
-                throw new ServiceException(String.format("[%s] 删除乘车人失败", username));
-            }
+            passengerMapper.delete(deleteWrapper);
         } catch (Exception ex) {
             if (ex instanceof ServiceException) {
                 log.error("{}，请求参数：{}", ex.getMessage(), JSON.toJSONString(requestParam));
@@ -186,12 +177,6 @@ public class PassengerServiceImpl implements PassengerService {
         delUserPassengerCache(username);
     }
 
-    private PassengerDO selectPassenger(String username, String passengerId) {
-        LambdaQueryWrapper<PassengerDO> queryWrapper = Wrappers.lambdaQuery(PassengerDO.class)
-                .eq(PassengerDO::getUsername, username)
-                .eq(PassengerDO::getId, passengerId);
-        return passengerMapper.selectOne(queryWrapper);
-    }
 
     private void delUserPassengerCache(String username) {
         distributedCache.delete(USER_PASSENGER_LIST + username);

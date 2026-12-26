@@ -19,6 +19,7 @@ package org.opengoofy.index12306.biz.userservice.service;
 
 import org.opengoofy.index12306.biz.userservice.dto.req.PassengerRemoveReqDTO;
 import org.opengoofy.index12306.biz.userservice.dto.req.PassengerReqDTO;
+import org.opengoofy.index12306.biz.userservice.dto.req.PassengerUpdateReqDTO;
 import org.opengoofy.index12306.biz.userservice.dto.resp.PassengerActualRespDTO;
 import org.opengoofy.index12306.biz.userservice.dto.resp.PassengerRespDTO;
 
@@ -59,7 +60,7 @@ public interface PassengerService {
      *
      * @param requestParam 乘车人信息
      */
-    void updatePassenger(PassengerReqDTO requestParam);
+    void updatePassenger(PassengerUpdateReqDTO requestParam);
 
     /**
      * 移除乘车人

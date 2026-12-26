@@ -36,7 +36,7 @@
         <Row align="center">
           <Space>
             <Button @click="() => router.push('/passenger')">取消</Button>
-            <Button :loading="loading" type="primary" @click="onSubmit"
+            <Button :disabled="!formReady" :loading="loading" type="primary" @click="onSubmit"
               >保存</Button
             ></Space
           >
@@ -62,7 +62,7 @@ import {
   message
 } from 'ant-design-vue'
 
-import { reactive, toRaw, ref, onMounted } from 'vue'
+import { reactive, ref, onMounted } from 'vue'
 import {
   fetchAddPassenger,
   fetchPassengerList,
@@ -70,13 +70,11 @@ import {
 } from '@/service'
 import { DISCOUNTS_TYPE } from '@/constants'
 import { useRouter, useRoute } from 'vue-router'
-import Cookie from 'js-cookie'
 const useForm = Form.useForm
 const router = useRouter()
 const { query } = useRoute()
-const username = Cookie.get('username')
 
-const disabled = useRoute().query?.type === 'edit'
+const disabled = query.type === 'edit'
 
 let formData = ref({
   realName: '',
@@ -87,18 +85,21 @@ let formData = ref({
 })
 
 const loading = ref(false)
+const formReady = ref(!disabled)
 
 const rulesRef = reactive({
-  username: [
-    {
-      required: true,
-      message: '请完善信息'
-    }
+  idCard: disabled ? [] : [
+    { required: true, message: '请输入证件号码' },
+    { transform: (value) => value?.trim(), pattern: /^(?:[0-9]{15}|[0-9]{17}[0-9Xx])$/, message: '请输入正确的身份证号码' }
   ],
   realName: [
     {
       required: true,
-      message: '请完善信息'
+      min: 2,
+      max: 16,
+      transform: (value) => value?.trim(),
+      whitespace: true,
+      message: '请输入 2 至 16 个字符的姓名'
     }
   ],
   idType: [
@@ -117,60 +118,73 @@ const rulesRef = reactive({
     {
       required: true,
       message: '格式不正确，请完善',
-      pattern: /^1(3|5|6|7|8)[0-9]{9}$/
+      pattern: /^1[3-9][0-9]{9}$/
     }
   ]
 })
 
-const { resetFields, validate, validateInfos } = useForm(formData, rulesRef)
+const { validate, validateInfos } = useForm(formData, rulesRef)
 
-onMounted(() => {
-  query.type === 'edit' &&
-    fetchPassengerList().then((res) => {
-      if (res.data?.length) {
-        const userInfo = res.data.find((item) => item.id == query.id)
-        formData.value = { ...formData.value, ...userInfo }
-      }
-    })
+onMounted(async () => {
+  if (!disabled) return
+  const id = query.id
+  if (typeof id !== 'string' || !id.trim()) {
+    message.warning('缺少有效的乘车人 ID，请重新选择')
+    return router.replace('/passenger')
+  }
+
+  try {
+    const res = await fetchPassengerList()
+    if (!res.success) {
+      message.error(res.message || '乘车人信息加载失败，请刷新重试')
+      return
+    }
+    const passenger = res.data.find((item) => String(item.id) === id)
+    if (!passenger) {
+      message.warning('未找到该乘车人，请重新选择')
+      return router.replace('/passenger')
+    }
+    formData.value = { ...formData.value, ...passenger }
+    formReady.value = true
+  } catch (error) {
+    if (![401, 503].includes(error.response?.status)) {
+      message.error('乘车人信息加载失败，请刷新重试')
+    }
+  }
 })
 
-const onSubmit = () => {
-  console.log(query)
-  validate()
-    .then(() => {
-      loading.value = true
-      let params = { username, ...toRaw(formData.value) }
-      if (query.type === 'edit') {
-        const { id, phone } = formData.value
-        params = { id, phone, username }
-        return fetchEditPassenger(params).then((res) => {
-          if (res.success) {
-            message.success(
-              `乘车人${query.type === 'edit' ? '修改' : '创建'}成功`
-            )
-            router.push('/passenger')
-          } else {
-            message.error(res.message)
-            loading.value = false
-          }
+const onSubmit = async () => {
+  if (!formReady.value || loading.value) return
+  loading.value = true
+  try {
+    try {
+      await validate()
+    } catch {
+      return
+    }
+    const { id, phone, realName, idType, idCard, discountType } = formData.value
+    const res = disabled
+      ? await fetchEditPassenger({ id, phone })
+      : await fetchAddPassenger({
+          realName: realName.trim(),
+          idType,
+          idCard: idCard.trim().toUpperCase(),
+          phone,
+          discountType
         })
-      }
-      fetchAddPassenger(params)
-        .then((res) => {
-          loading.value = true
-          if (res.success) {
-            message.success(
-              `乘车人${query.type === 'edit' ? '修改' : '创建'}成功`
-            )
-            router.push('/passenger')
-          } else {
-            message.error(res.message)
-            loading.value = false
-          }
-        })
-        .catch((error) => console.log(error))
-    })
-    .catch((err) => console.log(err))
+    if (!res.success) {
+      message.error(res.message || '保存失败')
+      return
+    }
+    message.success(disabled ? '乘车人修改成功' : '乘车人创建成功')
+    await router.push('/passenger')
+  } catch (error) {
+    if (![401, 503].includes(error.response?.status)) {
+      message.error('保存结果未确认，请先查看乘车人列表再重试')
+    }
+  } finally {
+    loading.value = false
+  }
 }
 </script>
 

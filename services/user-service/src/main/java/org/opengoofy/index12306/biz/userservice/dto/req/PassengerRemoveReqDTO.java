@@ -17,17 +17,33 @@
 
 package org.opengoofy.index12306.biz.userservice.dto.req;
 
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.Pattern;
 import lombok.Data;
 
+import java.util.List;
+
 /**
- * 乘车人移除请求参数
- * 公众号：马丁玩编程，回复：加群，添加马哥微信（备注：12306）获取项目资料
+ * 删除乘车人请求参数
  */
 @Data
 public class PassengerRemoveReqDTO {
 
     /**
-     * 乘车人id
+     * 乘车人ID集合
      */
-    private String id;
+    @NotEmpty(message = "请选择需要删除的乘车人")
+    private List<
+            @NotBlank(message = "乘车人ID不能为空")
+            @Pattern(
+                    regexp = "^[1-9][0-9]{0,18}$",
+                    message = "乘车人ID格式错误"
+            )
+            @DecimalMax(
+                    value = "9223372036854775807",
+                    message = "乘车人ID超出范围"
+            )
+                    String> ids;
 }
