@@ -393,12 +393,10 @@ import { TICKET_TYPE_LIST, ID_CARD_TYPE } from '@/constants'
 import IconFont from '@/components/icon-font'
 import dayjs from 'dayjs'
 import { SEAT_CLASS_TYPE_LIST } from '@/constants'
-import Cookie from 'js-cookie'
 import router from '@/router'
 const styleWidth = { width: '150px' }
 
 const { query } = useRoute()
-const username = Cookie.get('username')
 const state = reactive({
   currTrain: null,
   currPassengerList: [],
@@ -443,7 +441,7 @@ onMounted(() => {
       state.currTrain = currTrain
     }
   }).catch(handleBookingError)
-  fetchPassengerList({ username }).then((res) => {
+  fetchPassengerList().then((res) => {
     if (res.success) {
       state.currPassengerList = res.data ?? []
       state.dataSource = res.data?.map((item, index) => ({

@@ -38,12 +38,12 @@ const fetchRegionStation = async (params) => {
   return data
 }
 
-const fetchPassengerList = async (params) => {
+const fetchPassengerList = async () => {
   const { data } = await http({
     method: 'GET',
-    url: '/api/user-service/passenger/query',
-    params
+    url: '/api/user-service/passenger/query'
   })
+  if (data.success && data.data == null) return { ...data, data: [] }
   return data
 }
 const fetchDeletePassenger = async (body) => {

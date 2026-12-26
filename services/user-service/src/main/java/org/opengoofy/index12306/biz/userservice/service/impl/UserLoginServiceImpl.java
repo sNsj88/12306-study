@@ -71,6 +71,7 @@ public class UserLoginServiceImpl implements UserLoginService {
     private final UserDeletionMapper userDeletionMapper;
     private final UserPhoneMapper userPhoneMapper;
     private final UserMailMapper userMailMapper;
+    private final PassengerMapper passengerMapper;
     private final RedissonClient redissonClient;
     private final DistributedCache distributedCache;
     private final AbstractChainContext<UserRegisterReqDTO> abstractChainContext;
@@ -247,6 +248,12 @@ public class UserLoginServiceImpl implements UserLoginService {
                     }
                 }
 
+                // 逻辑删除当前用户名下的所有乘车人
+                passengerMapper.delete(
+                        Wrappers.lambdaQuery(PassengerDO.class)
+                                .eq(PassengerDO::getUsername, username)
+                );
+
                 userReuseMapper.insert(new UserReuseDO(username));
                 return true;
             });
@@ -256,6 +263,7 @@ public class UserLoginServiceImpl implements UserLoginService {
             }
             distributedCache.put(USER_HASBEENCANCELLED_KEY + userId, "1", deletedTtlMinutes, TimeUnit.MINUTES);
             distributedCache.delete(UserContext.getToken());
+            distributedCache.delete(USER_PASSENGER_LIST + username);
             StringRedisTemplate instance = (StringRedisTemplate) distributedCache.getInstance();
             instance.opsForSet().add(USER_REGISTER_REUSE_SHARDING + hashShardingIdx(username), username);
         } finally {

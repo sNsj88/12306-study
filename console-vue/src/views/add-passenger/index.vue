@@ -126,7 +126,7 @@ const { resetFields, validate, validateInfos } = useForm(formData, rulesRef)
 
 onMounted(() => {
   query.type === 'edit' &&
-    fetchPassengerList({ username }).then((res) => {
+    fetchPassengerList().then((res) => {
       if (res.data?.length) {
         const userInfo = res.data.find((item) => item.id == query.id)
         formData.value = { ...formData.value, ...userInfo }

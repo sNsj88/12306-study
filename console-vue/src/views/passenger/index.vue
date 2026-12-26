@@ -75,12 +75,11 @@ onMounted(() => {
 
 const getPassengerList = () => {
   loading.value = true
-  fetchPassengerList({ username })
+  fetchPassengerList()
     .then((res) => {
       loading.value = false
       if (!res.success) return message.error(res.message)
-      passengerList.value =
-        res.data.map((item) => ({ ...item, key: item.id })) ?? []
+      passengerList.value = res.data.map((item) => ({ ...item, key: item.id }))
     })
     .catch(() => {
       loading.value = false
