@@ -17,6 +17,7 @@
 
 package org.opengoofy.index12306.biz.ticketservice.controller;
 
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.opengoofy.index12306.biz.ticketservice.dto.req.RegionStationQueryReqDTO;
 import org.opengoofy.index12306.biz.ticketservice.dto.resp.RegionStationQueryRespDTO;
@@ -51,7 +52,12 @@ public class RegionStationController {
      * 查询车站站点集合信息
      */
     @GetMapping("/api/ticket-service/station/all")
-    public Result<List<StationQueryRespDTO>> listAllStation() {
-        return Results.success(regionStationService.listAllStation());
+    public Result<List<StationQueryRespDTO>> listAllStation(HttpServletResponse response) {
+        List<StationQueryRespDTO> listAllStation = regionStationService.listAllStation();
+        // 仅允许缓存查询成功且非空的车站列表
+        if (listAllStation != null && !listAllStation.isEmpty()) {
+            response.setHeader("X-Station-Cacheable", "1");
+        }
+        return Results.success(listAllStation);
     }
 }

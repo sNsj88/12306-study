@@ -22,6 +22,8 @@ import cn.hutool.core.util.StrUtil;
 import com.alibaba.fastjson2.JSON;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import lombok.RequiredArgsConstructor;
 import org.opengoofy.index12306.biz.ticketservice.common.enums.RegionStationQueryTypeEnum;
 import org.opengoofy.index12306.biz.ticketservice.dao.entity.RegionDO;
@@ -62,12 +64,22 @@ public class RegionStationImpl implements RegionStationService {
     private final StationMapper stationMapper;
     private final DistributedCache distributedCache;
     private final RedissonClient redissonClient;
+    /**
+     * 全部车站信息 JVM 本地缓存
+     */
+    private final Cache<String, List<StationQueryRespDTO>> stationLocalCache =
+            Caffeine.newBuilder()
+                    .maximumSize(1)
+                    .expireAfterWrite(30, TimeUnit.MINUTES)
+                    .recordStats()
+                    .build();
 
     @Override
     public List<RegionStationQueryRespDTO> listRegionStation(RegionStationQueryReqDTO requestParam) {
         String key;
         if (StrUtil.isNotBlank(requestParam.getName())) {
             key  = REGION_STATION  + requestParam.getName();
+
             return safeGetRegionStation(
                     key ,
                     () -> {
@@ -109,13 +121,21 @@ public class RegionStationImpl implements RegionStationService {
 
     @Override
     public List<StationQueryRespDTO> listAllStation() {
-        return distributedCache.safeGet(
-                STATION_ALL,
-                List.class,
-                () -> BeanUtil.convert(stationMapper.selectList(Wrappers.emptyWrapper()), StationQueryRespDTO.class),
-                ADVANCE_TICKET_DAY,
-                TimeUnit.DAYS
-        );
+        return stationLocalCache.get(STATION_ALL, key -> {
+
+            StationQueryRespDTO[] stations = distributedCache.safeGet(
+                    key,
+                    StationQueryRespDTO[].class,
+                    () -> BeanUtil.convert(
+                            stationMapper.selectList(Wrappers.emptyWrapper()),
+                            StationQueryRespDTO.class
+                    ).toArray(StationQueryRespDTO[]::new),
+                    ADVANCE_TICKET_DAY,
+                    TimeUnit.DAYS
+            );
+
+            return stations == null ? null : List.of(stations);
+        });
     }
 
     private  List<RegionStationQueryRespDTO> safeGetRegionStation(final String key, CacheLoader<String> loader, String param) {

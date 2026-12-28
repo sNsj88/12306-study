@@ -1,4 +1,5 @@
 <script setup>
+import StationPicker from './StationPicker.vue'
 import {reactive, toRaw, ref, h, watch, onMounted} from 'vue'
 import {
   Card,
@@ -42,8 +43,8 @@ const carRangeTime = [
 ]
 
 const headSearch = reactive({
-  fromStation: 'BJP',
-  toStation: 'HZH',
+  fromStation: 'city:BJP',
+  toStation: 'city:HZH',
   departureDate: dayjs(),
   arrival_date: '',
   car_type: [],
@@ -69,7 +70,7 @@ const rowState = reactive({
   rawTrainList: []
 })
 
-watch(headSearch, (newValue) => {
+function applyFilters(newValue) {
   state.trainList = rowState.rawTrainList
   if (newValue?.car_type?.length) {
     state.trainList = state.trainList.filter((item) => {
@@ -105,7 +106,8 @@ watch(headSearch, (newValue) => {
       return list.length
     })
   }
-})
+}
+watch(headSearch, applyFilters)
 
 const currCityStations = ref([])
 const currArrivalStations = ref([])
@@ -451,33 +453,39 @@ const days = new Array(15)
     .fill(',')
     .map((item, index) => dayjs().add(index, 'days'))
 
+// city: 只用于区分前端选项，接口始终使用真实站码。
+const stationCode = value => value.replace(/^city:/, '')
+const getStation = value => state.stationList.find(item => item.code === stationCode(value))
+const exactStation = value => value.startsWith('city:') ? null : getStation(value)?.name
+function selectionName(value) {
+  const station = getStation(value)
+  if (!station) return ''
+  if (value.startsWith('city:')) return station.regionName + '（全市）'
+  return station.name === station.regionName ? station.name + '站' : station.name
+}
+
 const handSubmit = () => {
   validate().then(() => {
     state.searchLoading = true
-    const {fromStation, toStation, departure, arrival, departureDate} =
+    const {fromStation, toStation, departureDate} =
         toRaw(headSearch)
+    const departure = exactStation(fromStation)
+    const arrival = exactStation(toStation)
     fetchTicketSearch({
-      fromStation,
-      toStation,
-      departure: departure[0],
-      arrival: arrival[0],
+      fromStation: stationCode(fromStation),
+      toStation: stationCode(toStation),
       departureDate: departureDate.format('YYYY-MM-DD')
     }).then((res) => {
       if (!res.success) return message.error(res.message)
-      if (res.data.trainList) {
-        state.trainList = res.data.trainList?.map((item) => ({
-          ...item,
-          key: item.trainId
-        }))
-        rowState.rawTrainList = res.data.trainList?.map((item) => ({
-          ...item,
-          key: item.trainId
-        }))
-      }
+      rowState.rawTrainList = (res.data.trainList || [])
+        .filter(item => (!departure || item.departure === departure)
+          && (!arrival || item.arrival === arrival))
+        .map(item => ({...item, key: item.trainId}))
+      applyFilters(headSearch)
       state.trainBrandListSelect = res.data.trainBrandList
       state.seatClassTypeListSelect = res.data.seatClassTypeList
-      currCityStations.value = res.data.departureStationList
-      currArrivalStations.value = res.data.arrivalStationList
+      currCityStations.value = departure ? [departure] : res.data.departureStationList
+      currArrivalStations.value = arrival ? [arrival] : res.data.arrivalStationList
     }).finally(() => {
       state.searchLoading = false
     })
@@ -506,8 +514,8 @@ onMounted(() => {
   state.pageLoading = true
   Promise.all([
     fetchTicketSearch({
-      fromStation: headSearch.fromStation,
-      toStation: headSearch.toStation,
+      fromStation: stationCode(headSearch.fromStation),
+      toStation: stationCode(headSearch.toStation),
       departureDate: dayjs(new Date()).format('YYYY-MM-DD')
     }),
     fetchStationAll()
@@ -533,6 +541,13 @@ onMounted(() => {
   })
 })
 
+watch(() => [headSearch.fromStation, headSearch.toStation], () => {
+  headSearch.departure = []
+  headSearch.arrival = []
+  departureTagAll.value = false
+  arrivalTagAll.value = false
+})
+
 const exchangeCity = () => {
   const [a, b] = [toRaw(headSearch.fromStation), toRaw(headSearch.toStation)]
   console.log(a, b)
@@ -552,7 +567,11 @@ const handleBook = (record) => {
   window.open(
       `buyTicket?trainNumber=${record.trainNumber}&&trainId=${
           record.trainId
-      }&&${Object.entries(headSearch)
+      }&&${Object.entries({
+        ...headSearch,
+        fromStation: stationCode(headSearch.fromStation),
+        toStation: stationCode(headSearch.toStation)
+      })
           ?.map((item) => {
             return `${item[0]}=${
                 item[0] === 'departureDate' ? item[1].format('YYYY-MM-DD') : item[1]
@@ -586,19 +605,7 @@ const handleBook = (record) => {
               <Row :style="{ maxWidth: '1150px' }">
                 <Col :span="5">
                   <FormItem label="出发地">
-                    <Select
-                        v-model:value="headSearch.fromStation"
-                        :style="{ width: '150px' }"
-                        :show-arrow="false"
-                        :show-search="true"
-                        :options="
-                      state.stationList.map((item) => ({
-                        label: item.name,
-                        value: item.code
-                      }))
-                    "
-                    >
-                    </Select>
+                    <StationPicker v-model:value="headSearch.fromStation" :stations="state.stationList" />
                   </FormItem>
                 </Col>
                 <Col
@@ -628,19 +635,7 @@ const handleBook = (record) => {
                 </Col>
                 <Col :span="5">
                   <FormItem label="目的地">
-                    <Select
-                        v-model:value="headSearch.toStation"
-                        :style="{ width: '150px' }"
-                        :show-arrow="false"
-                        :show-search="true"
-                        :options="
-                      state.stationList.map((item) => ({
-                        label: item.name,
-                        value: item.code
-                      }))
-                    "
-                    >
-                    </Select>
+                    <StationPicker v-model:value="headSearch.toStation" :stations="state.stationList" />
                   </FormItem>
                 </Col>
                 <Col :span="5">
@@ -907,19 +902,11 @@ const handleBook = (record) => {
         <Row>
           <Col :span="12">
           <span class="city-name">
-            {{
-              state.stationList.find(
-                  (item) => item.code === headSearch.fromStation
-              )?.name
-            }}
+            {{ selectionName(headSearch.fromStation) }}
           </span>
             <SwapRightOutlined/>
             <span class="city-name">
-            {{
-                state.stationList.find(
-                    (item) => item.code === headSearch.toStation
-                )?.name
-              }}
+              {{ selectionName(headSearch.toStation) }}
           </span>
 
             （<span class="time-title">{{
