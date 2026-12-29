@@ -42,7 +42,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
-import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.routeKeySuffix;
 import static org.opengoofy.index12306.biz.ticketservice.common.constant.Index12306Constant.ADVANCE_TICKET_DAY;
 import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.*;
 
@@ -64,19 +63,14 @@ public class SeatMarginCacheLoader {
         Map<String, Map<String, String>> remainingTicketsByRoute = new LinkedHashMap<>();
         String trainRouteSuffix = routeKeySuffix(trainId, departure, arrival);
         // 缓存带来的分布式互斥锁还有哪些优化项？详情查看：https://nageoffer.com/12306/question
-        RLock lock = redissonClient.getLock(String.format(LOCK_LOAD_ROUTE_REMAINING_TICKETS, trainRouteSuffix));
+        RLock lock = redissonClient.getLock(String.format(LOCK_LOAD_REMAINING_TICKETS_BY_TRAIN, trainId));
         lock.lock();
         try {
             StringRedisTemplate stringRedisTemplate = (StringRedisTemplate) distributedCache.getInstance();
             Object quantityObj = stringRedisTemplate.opsForHash().get(TRAIN_ROUTE_REMAINING_TICKETS + trainRouteSuffix, seatType);
+
             if (CacheUtil.isNullOrBlank(quantityObj)) {
-                TrainDO trainDO = distributedCache.safeGet(
-                        TRAIN_INFO_BY_ID + trainId,
-                        TrainDO.class,
-                        () -> trainMapper.selectById(trainId),
-                        ADVANCE_TICKET_DAY,
-                        TimeUnit.DAYS
-                );
+                TrainDO trainDO = distributedCache.safeGet(TRAIN_INFO_BY_ID + trainId, TrainDO.class, () -> trainMapper.selectById(trainId), ADVANCE_TICKET_DAY, TimeUnit.DAYS);
                 List<RouteDTO> routeDTOList = trainStationService.listTrainStationRoute(trainId, trainDO.getStartStation(), trainDO.getEndStation());
                 if (CollUtil.isNotEmpty(routeDTOList)) {
                     switch (trainDO.getTrainType()) {
@@ -116,29 +110,22 @@ public class SeatMarginCacheLoader {
                     }
                 } else {
                     Map<String, String> remainingTicketsBySeatType = new LinkedHashMap<>();
-                    VehicleTypeEnum.findSeatTypesByCode(trainDO.getTrainType())
-                            .forEach(each -> remainingTicketsBySeatType.put(String.valueOf(each), "0"));
+                    VehicleTypeEnum.findSeatTypesByCode(trainDO.getTrainType()).forEach(each -> remainingTicketsBySeatType.put(String.valueOf(each), "0"));
                     remainingTicketsByRoute.put(TRAIN_ROUTE_REMAINING_TICKETS + trainRouteSuffix, remainingTicketsBySeatType);
                 }
                 // TODO LUA 脚本执行
                 remainingTicketsByRoute.forEach((cacheKey, cacheMap) -> stringRedisTemplate.opsForHash().putAll(cacheKey, cacheMap));
+            } else {
+                return Map.of(seatType, quantityObj.toString());
             }
         } finally {
             lock.unlock();
         }
-        return Optional.ofNullable(remainingTicketsByRoute.get(TRAIN_ROUTE_REMAINING_TICKETS + trainRouteSuffix))
-                .orElse(new LinkedHashMap<>());
+        return Optional.ofNullable(remainingTicketsByRoute.get(TRAIN_ROUTE_REMAINING_TICKETS + trainRouteSuffix)).orElse(new LinkedHashMap<>());
     }
 
     private String selectSeatMargin(String trainId, Integer type, String departure, String arrival) {
-        LambdaQueryWrapper<SeatDO> queryWrapper = Wrappers.lambdaQuery(SeatDO.class)
-                .eq(SeatDO::getTrainId, trainId)
-                .eq(SeatDO::getSeatType, type)
-                .eq(SeatDO::getSeatStatus, SeatStatusEnum.AVAILABLE.getCode())
-                .eq(SeatDO::getStartStation, departure)
-                .eq(SeatDO::getEndStation, arrival);
-        return Optional.ofNullable(seatMapper.selectCount(queryWrapper))
-                .map(String::valueOf)
-                .orElse("0");
+        LambdaQueryWrapper<SeatDO> queryWrapper = Wrappers.lambdaQuery(SeatDO.class).eq(SeatDO::getTrainId, trainId).eq(SeatDO::getSeatType, type).eq(SeatDO::getSeatStatus, SeatStatusEnum.AVAILABLE.getCode()).eq(SeatDO::getStartStation, departure).eq(SeatDO::getEndStation, arrival);
+        return Optional.ofNullable(seatMapper.selectCount(queryWrapper)).map(String::valueOf).orElse("0");
     }
 }

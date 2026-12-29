@@ -86,8 +86,9 @@ public final class RedisKeyConstant {
     /** 按查询条件加载地点搜索结果的锁 */
     public static final String LOCK_LOAD_LOCATION_SEARCH = "index12306-ticket-service:lock:load-location-search:%s";
 
-    /** 按列车 ID、出发站、到达站重建余票的锁 */
-    public static final String LOCK_LOAD_ROUTE_REMAINING_TICKETS = "index12306-ticket-service:lock:load-route-remaining-tickets:%s";
+    /** 按列车 ID 重建整趟列车的区间余票缓存 */
+    public static final String LOCK_LOAD_REMAINING_TICKETS_BY_TRAIN =
+            "index12306-ticket-service:lock:load-remaining-tickets-by-train:%s";
 
     /** 按列车 ID 初始化购票令牌桶的锁 */
     public static final String LOCK_INIT_PURCHASE_TOKEN_BUCKET = "index12306-ticket-service:lock:init-purchase-token-bucket:%s";
