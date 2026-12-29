@@ -18,7 +18,6 @@
 package org.opengoofy.index12306.biz.ticketservice.service.impl;
 
 import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -40,7 +39,8 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.stream.Collectors;
 
-import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.TRAIN_STATION_CARRIAGE_REMAINING_TICKET;
+import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.routeKeySuffix;
+import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.ROUTE_REMAINING_SEATS_BY_CARRIAGE;
 
 /**
  * 座位接口层实现
@@ -70,11 +70,11 @@ public class SeatServiceImpl extends ServiceImpl<SeatMapper, SeatDO> implements 
 
     @Override
     public List<Integer> listSeatRemainingTicket(String trainId, String departure, String arrival, List<String> trainCarriageList) {
-        String keySuffix = StrUtil.join("_", trainId, departure, arrival);
-        if (distributedCache.hasKey(TRAIN_STATION_CARRIAGE_REMAINING_TICKET + keySuffix)) {
+        String trainRouteSuffix = routeKeySuffix(trainId, departure, arrival);
+        if (distributedCache.hasKey(ROUTE_REMAINING_SEATS_BY_CARRIAGE + trainRouteSuffix)) {
             StringRedisTemplate stringRedisTemplate = (StringRedisTemplate) distributedCache.getInstance();
             List<Object> trainStationCarriageRemainingTicket =
-                    stringRedisTemplate.opsForHash().multiGet(TRAIN_STATION_CARRIAGE_REMAINING_TICKET + keySuffix, Arrays.asList(trainCarriageList.toArray()));
+                    stringRedisTemplate.opsForHash().multiGet(ROUTE_REMAINING_SEATS_BY_CARRIAGE + trainRouteSuffix, Arrays.asList(trainCarriageList.toArray()));
             if (CollUtil.isNotEmpty(trainStationCarriageRemainingTicket)) {
                 return trainStationCarriageRemainingTicket.stream().map(each -> Integer.parseInt(each.toString())).collect(Collectors.toList());
             }

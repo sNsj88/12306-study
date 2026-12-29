@@ -51,18 +51,18 @@ public final class OrderIdGeneratorManager implements InitializingBean {
 
     @Override
     public void afterPropertiesSet() throws Exception {
-        String LOCK_KEY = "distributed_id_generator_lock_key";
-        RLock lock = redissonClient.getLock(LOCK_KEY);
+        String ORDER_ID_NODE_LOCK = "index12306-order-service:lock:allocate-id-node";
+        RLock lock = redissonClient.getLock(ORDER_ID_NODE_LOCK);
         lock.lock();
         try {
             StringRedisTemplate instance = (StringRedisTemplate) distributedCache.getInstance();
-            String DISTRIBUTED_ID_GENERATOR_KEY = "distributed_id_generator_config";
-            long incremented = Optional.ofNullable(instance.opsForValue().increment(DISTRIBUTED_ID_GENERATOR_KEY)).orElse(0L);
+            String ORDER_ID_NODE_COUNTER = "index12306-order-service:id:node-counter";
+            long incremented = Optional.ofNullable(instance.opsForValue().increment(ORDER_ID_NODE_COUNTER)).orElse(0L);
             // 注意：这里只是提供一种分库分表基因法的实现思路，所以将标识位定义 32。其次，如果对比 TB 网站订单号，应该不是在应用内生成，而是有一个全局服务调用获取
             int NODE_MAX = 32;
             if (incremented > NODE_MAX) {
                 incremented = 0;
-                instance.opsForValue().set(DISTRIBUTED_ID_GENERATOR_KEY, "0");
+                instance.opsForValue().set(ORDER_ID_NODE_COUNTER, "0");
             }
             DISTRIBUTED_ID_GENERATOR = new DistributedIdGenerator(incremented);
         } finally {

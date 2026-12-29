@@ -34,7 +34,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
-import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.TRAIN_STATION_REMAINING_TICKET;
+import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.routeKeySuffix;
+import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.TRAIN_ROUTE_REMAINING_TICKETS;
 
 /**
  * 列车余票缓存更新组件
@@ -70,7 +71,7 @@ public class TicketAvailabilityCacheUpdateHandler implements AbstractExecuteStra
             String seatStatus = actualOldData.get("seat_status").toString();
             int increment = Objects.equals(seatStatus, "0") ? -1 : 1;
             String trainId = each.get("train_id").toString();
-            String hashCacheKey = TRAIN_STATION_REMAINING_TICKET + trainId + "_" + each.get("start_station") + "_" + each.get("end_station");
+            String hashCacheKey = TRAIN_ROUTE_REMAINING_TICKETS + routeKeySuffix(trainId, each.get("start_station").toString(), each.get("end_station").toString());
             Map<Integer, Integer> seatTypeMap = cacheChangeKeyMap.get(hashCacheKey);
             if (CollUtil.isEmpty(seatTypeMap)) {
                 seatTypeMap = new HashMap<>();

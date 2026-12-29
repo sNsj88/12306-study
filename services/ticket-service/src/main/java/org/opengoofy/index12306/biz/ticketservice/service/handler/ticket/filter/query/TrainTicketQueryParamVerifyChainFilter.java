@@ -39,8 +39,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Objects;
 
-import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.LOCK_QUERY_ALL_REGION_LIST;
-import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.QUERY_ALL_REGION_LIST;
+import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.LOCK_LOAD_LOCATION_NAMES;
+import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.LOCATION_CODE_TO_NAME;
 
 /**
  * 查询列车车票流程过滤器之验证数据是否正确
@@ -65,7 +65,7 @@ public class TrainTicketQueryParamVerifyChainFilter implements TrainTicketQueryC
         StringRedisTemplate stringRedisTemplate = (StringRedisTemplate) distributedCache.getInstance();
         HashOperations<String, Object, Object> hashOperations = stringRedisTemplate.opsForHash();
         List<Object> actualExistList = hashOperations.multiGet(
-                QUERY_ALL_REGION_LIST,
+                LOCATION_CODE_TO_NAME,
                 ListUtil.toList(requestParam.getFromStation(), requestParam.getToStation())
         );
         long emptyCount = actualExistList.stream().filter(Objects::isNull).count();
@@ -75,13 +75,13 @@ public class TrainTicketQueryParamVerifyChainFilter implements TrainTicketQueryC
         if (emptyCount == 1L || (emptyCount == 2L && CACHE_DATA_ISNULL_AND_LOAD_FLAG)) {
             throw new ClientException("出发地或目的地不存在");
         }
-        RLock lock = redissonClient.getLock(LOCK_QUERY_ALL_REGION_LIST);
+        RLock lock = redissonClient.getLock(LOCK_LOAD_LOCATION_NAMES);
         lock.lock();
         try {
-            if (distributedCache.hasKey(QUERY_ALL_REGION_LIST)) {
+            if (distributedCache.hasKey(LOCATION_CODE_TO_NAME)) {
                 CACHE_DATA_ISNULL_AND_LOAD_FLAG = true;
                 actualExistList = hashOperations.multiGet(
-                        QUERY_ALL_REGION_LIST,
+                        LOCATION_CODE_TO_NAME,
                         ListUtil.toList(requestParam.getFromStation(), requestParam.getToStation())
                 );
                 emptyCount = actualExistList.stream().filter(Objects::nonNull).count();
@@ -99,7 +99,7 @@ public class TrainTicketQueryParamVerifyChainFilter implements TrainTicketQueryC
             for (StationDO each : stationDOList) {
                 regionValueMap.put(each.getCode(), each.getName());
             }
-            hashOperations.putAll(QUERY_ALL_REGION_LIST, regionValueMap);
+            hashOperations.putAll(LOCATION_CODE_TO_NAME, regionValueMap);
             CACHE_DATA_ISNULL_AND_LOAD_FLAG = true;
             emptyCount = regionValueMap.keySet().stream()
                     .filter(each -> StrUtil.equalsAny(each.toString(), requestParam.getFromStation(), requestParam.getToStation()))

@@ -34,7 +34,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 
-import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.TRAIN_STATION_STOPOVER_DETAIL;
+import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.TRAIN_STOPS_BY_TRAIN_ID;
 
 /**
  * 列车路线信息定时任务
@@ -63,7 +63,7 @@ public class TrainStationJobHandler extends AbstractTrainStationJobHandlerTempla
                     .eq(TrainStationDO::getTrainId, each.getId());
             List<TrainStationDO> trainStationDOList = trainStationMapper.selectList(queryWrapper);
             distributedCache.put(
-                    TRAIN_STATION_STOPOVER_DETAIL + each.getId(),
+                    TRAIN_STOPS_BY_TRAIN_ID + each.getId(),
                     JSON.toJSONString(trainStationDOList),
                     Index12306Constant.ADVANCE_TICKET_DAY,
                     TimeUnit.DAYS

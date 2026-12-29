@@ -45,7 +45,7 @@ public final class IdempotentParamExecuteHandler extends AbstractIdempotentExecu
 
     @Override
     protected IdempotentParamWrapper buildWrapper(ProceedingJoinPoint joinPoint) {
-        String lockKey = String.format("idempotent:path:%s:currentUserId:%s:md5:%s", getServletPath(), getCurrentUserId(), calcArgsMD5(joinPoint));
+        String lockKey = String.format("index12306-framework:lock:request:%s:user:%s:args-md5:%s", getServletPath(), getCurrentUserId(), calcArgsMD5(joinPoint));
         return IdempotentParamWrapper.builder().lockKey(lockKey).joinPoint(joinPoint).build();
     }
 

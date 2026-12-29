@@ -17,6 +17,7 @@
 
 package org.opengoofy.index12306.biz.gatewayservice.filter;
 
+import org.opengoofy.index12306.framework.starter.bases.SessionRedisKeys;
 import com.alibaba.nacos.client.naming.utils.CollectionUtils;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
@@ -90,9 +91,9 @@ public class TokenValidateGatewayFilterFactory extends AbstractGatewayFilterFact
                 DefaultRedisScript<Long> script = new DefaultRedisScript<>();
                 script.setLocation(new ClassPathResource("lua/auth_check.lua"));
                 script.setResultType(Long.class);
-                String blacklistKey = "index12306-user-service:user-deleted:" + userInfo.getUserId();
+                String deletedUserKey = SessionRedisKeys.DELETED_USER_BY_ID + userInfo.getUserId();
                 // 校验 Redis 登录记录是否存在，防止已退出或会话过期的 JWT 继续通过认证
-                return reactiveStringRedisTemplate.execute(script, List.of(token, blacklistKey))
+                return reactiveStringRedisTemplate.execute(script, List.of(SessionRedisKeys.SESSION_BY_TOKEN + token, deletedUserKey))
                         .next()
                         .defaultIfEmpty(0L)
                         .timeout(properties.getQueryTimeout())

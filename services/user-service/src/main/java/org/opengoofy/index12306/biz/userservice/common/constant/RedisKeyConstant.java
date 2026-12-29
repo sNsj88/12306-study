@@ -26,22 +26,21 @@ public final class RedisKeyConstant {
     /**
      * 用户注册锁，Key Prefix + 用户名
      */
-    public static final String LOCK_USER_REGISTER = "index12306-user-service:lock:user-register:";
+    public static final String LOCK_REGISTER_BY_USERNAME = "index12306-user-service:lock:register-by-username:";
 
     /**
      * 用户注销锁，Key Prefix + 用户名
      */
-    public static final String USER_DELETION = "index12306-user-service:user-deletion:";
+    public static final String LOCK_DELETE_BY_USERNAME = "index12306-user-service:lock:delete-account-by-username:";
 
     /**
      * 用户注册可复用用户名分片，Key Prefix + Idx
      */
-    public static final String USER_REGISTER_REUSE_SHARDING = "index12306-user-service:user-reuse:";
+    public static final String REUSABLE_USERNAMES_BY_SHARD = "index12306-user-service:username:reusable-by-shard:";
 
     /**
      * 用户乘车人列表，Key Prefix + 用户名
      */
-    public static final String USER_PASSENGER_LIST = "index12306-user-service:user-passenger-list:";
+    public static final String PASSENGER_LIST_BY_USERNAME = "index12306-user-service:passenger:list-by-username:";
 
-    public static final String USER_HASBEENCANCELLED_KEY = "index12306-user-service:user-deleted:";
 }

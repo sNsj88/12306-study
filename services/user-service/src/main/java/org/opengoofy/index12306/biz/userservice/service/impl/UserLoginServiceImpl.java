@@ -17,6 +17,7 @@
 
 package org.opengoofy.index12306.biz.userservice.service.impl;
 
+import org.opengoofy.index12306.framework.starter.bases.SessionRedisKeys;
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -108,7 +109,7 @@ public class UserLoginServiceImpl implements UserLoginService {
             UserInfoDTO userInfo = UserInfoDTO.builder().userId(String.valueOf(userDO.getId())).username(userDO.getUsername()).realName(userDO.getRealName()).build();
             String accessToken = JWTUtil.generateAccessToken(userInfo);
             UserLoginRespDTO userLogin = UserLoginRespDTO.builder().userId(userInfo.getUserId()).username(userInfo.getUsername()).realName(userInfo.getRealName()).accessToken(accessToken).build();
-            distributedCache.put(accessToken, "1", loginTtlMinutes, TimeUnit.MINUTES);
+            distributedCache.put(SessionRedisKeys.SESSION_BY_TOKEN + accessToken, "1", loginTtlMinutes, TimeUnit.MINUTES);
             return userLogin;
         }else {
             throw new ServiceException("账号不存在或密码错误");
@@ -120,7 +121,7 @@ public class UserLoginServiceImpl implements UserLoginService {
     原项目业务冗余-根本没有使用
     @Override
     public UserLoginRespDTO checkLogin(String accessToken) {
-        return distributedCache.get(accessToken, UserLoginRespDTO.class);
+        return distributedCache.get(SessionRedisKeys.SESSION_BY_TOKEN + accessToken, UserLoginRespDTO.class);
     }*/
 
     @Override
@@ -128,7 +129,7 @@ public class UserLoginServiceImpl implements UserLoginService {
         if (StrUtil.isBlank(accessToken)) {
             throw new ClientException("退出登录缺少访问凭证");
         }
-        distributedCache.delete(accessToken);
+        distributedCache.delete(SessionRedisKeys.SESSION_BY_TOKEN + accessToken);
     }
 
     @Override
@@ -136,7 +137,7 @@ public class UserLoginServiceImpl implements UserLoginService {
         boolean hasUsername = userRegisterCachePenetrationBloomFilter.contains(username);
         if (hasUsername) {
             StringRedisTemplate instance = (StringRedisTemplate) distributedCache.getInstance();
-            return instance.opsForSet().isMember(USER_REGISTER_REUSE_SHARDING + hashShardingIdx(username), username);
+            return instance.opsForSet().isMember(REUSABLE_USERNAMES_BY_SHARD + hashShardingIdx(username), username);
         }
         return true;
     }
@@ -144,7 +145,7 @@ public class UserLoginServiceImpl implements UserLoginService {
     @Override
     public UserRegisterRespDTO register(UserRegisterReqDTO requestParam) {
         abstractChainContext.handler(UserChainMarkEnum.USER_REGISTER_FILTER.name(), requestParam);
-        RLock lock = redissonClient.getLock(LOCK_USER_REGISTER + requestParam.getUsername());
+        RLock lock = redissonClient.getLock(LOCK_REGISTER_BY_USERNAME + requestParam.getUsername());
         boolean tryLock = lock.tryLock();
         if (!tryLock) {
             throw new ServiceException(HAS_USERNAME_NOTNULL);
@@ -182,7 +183,7 @@ public class UserLoginServiceImpl implements UserLoginService {
             // 事务提交成功后再清理 Redis 复用状态
             String username = requestParam.getUsername();
             StringRedisTemplate instance = (StringRedisTemplate) distributedCache.getInstance();
-            instance.opsForSet().remove(USER_REGISTER_REUSE_SHARDING + hashShardingIdx(username), username);
+            instance.opsForSet().remove(REUSABLE_USERNAMES_BY_SHARD + hashShardingIdx(username), username);
             // 布隆过滤器设计问题：设置多大、碰撞率以及初始容量不够了怎么办？详情查看：https://nageoffer.com/12306/question
             userRegisterCachePenetrationBloomFilter.add(username);
         } finally {
@@ -200,7 +201,7 @@ public class UserLoginServiceImpl implements UserLoginService {
             // 此处严谨来说，需要上报风控中心进行异常检测
             throw new ClientException("注销账号与登录账号不一致");
         }*/
-        RLock lock = redissonClient.getLock(USER_DELETION + username);
+        RLock lock = redissonClient.getLock(LOCK_DELETE_BY_USERNAME + username);
         // 加锁为什么放在 try 语句外？https://www.yuque.com/magestack/12306/pu52u29i6eb1c5wh
         boolean tryLock = lock.tryLock();
         if (!tryLock) {
@@ -261,11 +262,11 @@ public class UserLoginServiceImpl implements UserLoginService {
             if (!Boolean.TRUE.equals(deleted)) {
                 return;
             }
-            distributedCache.put(USER_HASBEENCANCELLED_KEY + userId, "1", deletedTtlMinutes, TimeUnit.MINUTES);
-            distributedCache.delete(UserContext.getToken());
-            distributedCache.delete(USER_PASSENGER_LIST + username);
+            distributedCache.put(SessionRedisKeys.DELETED_USER_BY_ID + userId, "1", deletedTtlMinutes, TimeUnit.MINUTES);
+            distributedCache.delete(SessionRedisKeys.SESSION_BY_TOKEN + UserContext.getToken());
+            distributedCache.delete(PASSENGER_LIST_BY_USERNAME + username);
             StringRedisTemplate instance = (StringRedisTemplate) distributedCache.getInstance();
-            instance.opsForSet().add(USER_REGISTER_REUSE_SHARDING + hashShardingIdx(username), username);
+            instance.opsForSet().add(REUSABLE_USERNAMES_BY_SHARD + hashShardingIdx(username), username);
         } finally {
             lock.unlock();
         }

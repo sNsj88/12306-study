@@ -116,17 +116,18 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
 
+import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.routeKeySuffix;
 import static org.opengoofy.index12306.biz.ticketservice.common.constant.Index12306Constant.ADVANCE_TICKET_DAY;
-import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.LOCK_PURCHASE_TICKETS;
-import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.LOCK_PURCHASE_TICKETS_V2;
-import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.LOCK_REGION_TRAIN_STATION;
-import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.LOCK_REGION_TRAIN_STATION_MAPPING;
-import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.LOCK_TOKEN_BUCKET_ISNULL;
-import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.REGION_TRAIN_STATION;
-import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.REGION_TRAIN_STATION_MAPPING;
-import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.TRAIN_INFO;
-import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.TRAIN_STATION_PRICE;
-import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.TRAIN_STATION_REMAINING_TICKET;
+import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.LOCK_PURCHASE_BY_TRAIN;
+import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.LOCK_PURCHASE_BY_TRAIN_AND_SEAT_TYPE;
+import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.LOCK_LOAD_TRAINS_BY_CITY_PAIR;
+import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.LOCK_LOAD_STATION_CITY_MAP;
+import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.LOCK_RECHECK_EMPTY_TOKEN_BUCKET;
+import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.TRAIN_LIST_BY_CITY_PAIR;
+import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.STATION_CODE_TO_CITY_NAME;
+import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.TRAIN_INFO_BY_ID;
+import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.TRAIN_ROUTE_SEAT_PRICES;
+import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.TRAIN_ROUTE_REMAINING_TICKETS;
 import static org.opengoofy.index12306.biz.ticketservice.toolkit.DateUtil.convertDateToLocalTime;
 
 /**
@@ -169,45 +170,45 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
         StringRedisTemplate stringRedisTemplate = (StringRedisTemplate) distributedCache.getInstance();
         // 列车查询逻辑较为复杂，详细解析文章查看 https://nageoffer.com/12306/question
         // v1 版本存在严重的性能深渊问题，v2 版本完美的解决了该问题。通过 Jmeter 压测聚合报告得知，性能提升在 300% - 500%+
-        List<Object> stationDetails = stringRedisTemplate.opsForHash()
-                .multiGet(REGION_TRAIN_STATION_MAPPING, Lists.newArrayList(requestParam.getFromStation(), requestParam.getToStation()));
-        long count = stationDetails.stream().filter(Objects::isNull).count();
+        List<Object> cityNames = stringRedisTemplate.opsForHash()
+                .multiGet(STATION_CODE_TO_CITY_NAME, Lists.newArrayList(requestParam.getFromStation(), requestParam.getToStation()));
+        long count = cityNames.stream().filter(Objects::isNull).count();
         if (count > 0) {
-            RLock lock = redissonClient.getLock(LOCK_REGION_TRAIN_STATION_MAPPING);
+            RLock lock = redissonClient.getLock(LOCK_LOAD_STATION_CITY_MAP);
             lock.lock();
             try {
-                stationDetails = stringRedisTemplate.opsForHash()
-                        .multiGet(REGION_TRAIN_STATION_MAPPING, Lists.newArrayList(requestParam.getFromStation(), requestParam.getToStation()));
-                count = stationDetails.stream().filter(Objects::isNull).count();
+                cityNames = stringRedisTemplate.opsForHash()
+                        .multiGet(STATION_CODE_TO_CITY_NAME, Lists.newArrayList(requestParam.getFromStation(), requestParam.getToStation()));
+                count = cityNames.stream().filter(Objects::isNull).count();
                 if (count > 0) {
                     List<StationDO> stationDOList = stationMapper.selectList(Wrappers.emptyWrapper());
-                    Map<String, String> regionTrainStationMap = new HashMap<>();
-                    stationDOList.forEach(each -> regionTrainStationMap.put(each.getCode(), each.getRegionName()));
-                    stringRedisTemplate.opsForHash().putAll(REGION_TRAIN_STATION_MAPPING, regionTrainStationMap);
-                    stationDetails = new ArrayList<>();
-                    stationDetails.add(regionTrainStationMap.get(requestParam.getFromStation()));
-                    stationDetails.add(regionTrainStationMap.get(requestParam.getToStation()));
+                    Map<String, String> stationCodeToCityName = new HashMap<>();
+                    stationDOList.forEach(each -> stationCodeToCityName.put(each.getCode(), each.getRegionName()));
+                    stringRedisTemplate.opsForHash().putAll(STATION_CODE_TO_CITY_NAME, stationCodeToCityName);
+                    cityNames = new ArrayList<>();
+                    cityNames.add(stationCodeToCityName.get(requestParam.getFromStation()));
+                    cityNames.add(stationCodeToCityName.get(requestParam.getToStation()));
                 }
             } finally {
                 lock.unlock();
             }
         }
         List<TicketListDTO> seatResults = new ArrayList<>();
-        String buildRegionTrainStationHashKey = String.format(REGION_TRAIN_STATION, stationDetails.get(0), stationDetails.get(1));
-        Map<Object, Object> regionTrainStationAllMap = stringRedisTemplate.opsForHash().entries(buildRegionTrainStationHashKey);
-        if (MapUtil.isEmpty(regionTrainStationAllMap)) {
-            RLock lock = redissonClient.getLock(LOCK_REGION_TRAIN_STATION);
+        String trainsByCityPairKey = String.format(TRAIN_LIST_BY_CITY_PAIR, cityNames.get(0), cityNames.get(1));
+        Map<Object, Object> trainsByRoute = stringRedisTemplate.opsForHash().entries(trainsByCityPairKey);
+        if (MapUtil.isEmpty(trainsByRoute)) {
+            RLock lock = redissonClient.getLock(LOCK_LOAD_TRAINS_BY_CITY_PAIR);
             lock.lock();
             try {
-                regionTrainStationAllMap = stringRedisTemplate.opsForHash().entries(buildRegionTrainStationHashKey);
-                if (MapUtil.isEmpty(regionTrainStationAllMap)) {
+                trainsByRoute = stringRedisTemplate.opsForHash().entries(trainsByCityPairKey);
+                if (MapUtil.isEmpty(trainsByRoute)) {
                     LambdaQueryWrapper<TrainStationRelationDO> queryWrapper = Wrappers.lambdaQuery(TrainStationRelationDO.class)
-                            .eq(TrainStationRelationDO::getStartRegion, stationDetails.get(0))
-                            .eq(TrainStationRelationDO::getEndRegion, stationDetails.get(1));
+                            .eq(TrainStationRelationDO::getStartRegion, cityNames.get(0))
+                            .eq(TrainStationRelationDO::getEndRegion, cityNames.get(1));
                     List<TrainStationRelationDO> trainStationRelationList = trainStationRelationMapper.selectList(queryWrapper);
                     for (TrainStationRelationDO each : trainStationRelationList) {
                         TrainDO trainDO = distributedCache.safeGet(
-                                TRAIN_INFO + each.getTrainId(),
+                                TRAIN_INFO_BY_ID + each.getTrainId(),
                                 TrainDO.class,
                                 () -> trainMapper.selectById(each.getTrainId()),
                                 ADVANCE_TICKET_DAY,
@@ -232,21 +233,21 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
                         result.setSaleStatus(new Date().after(trainDO.getSaleTime()) ? 0 : 1);
                         result.setSaleTime(convertDateToLocalTime(trainDO.getSaleTime(), "MM-dd HH:mm"));
                         seatResults.add(result);
-                        regionTrainStationAllMap.put(CacheUtil.buildKey(String.valueOf(each.getTrainId()), each.getDeparture(), each.getArrival()), JSON.toJSONString(result));
+                        trainsByRoute.put(CacheUtil.buildKey(String.valueOf(each.getTrainId()), each.getDeparture(), each.getArrival()), JSON.toJSONString(result));
                     }
-                    stringRedisTemplate.opsForHash().putAll(buildRegionTrainStationHashKey, regionTrainStationAllMap);
+                    stringRedisTemplate.opsForHash().putAll(trainsByCityPairKey, trainsByRoute);
                 }
             } finally {
                 lock.unlock();
             }
         }
         seatResults = CollUtil.isEmpty(seatResults)
-                ? regionTrainStationAllMap.values().stream().map(each -> JSON.parseObject(each.toString(), TicketListDTO.class)).toList()
+                ? trainsByRoute.values().stream().map(each -> JSON.parseObject(each.toString(), TicketListDTO.class)).toList()
                 : seatResults;
         seatResults = seatResults.stream().sorted(new TimeStringComparator()).toList();
         for (TicketListDTO each : seatResults) {
             String trainStationPriceStr = distributedCache.safeGet(
-                    String.format(TRAIN_STATION_PRICE, each.getTrainId(), each.getDeparture(), each.getArrival()),
+                    String.format(TRAIN_ROUTE_SEAT_PRICES, each.getTrainId(), each.getDeparture(), each.getArrival()),
                     String.class,
                     () -> {
                         LambdaQueryWrapper<TrainStationPriceDO> trainStationPriceQueryWrapper = Wrappers.lambdaQuery(TrainStationPriceDO.class)
@@ -262,8 +263,8 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
             List<SeatClassDTO> seatClassList = new ArrayList<>();
             trainStationPriceDOList.forEach(item -> {
                 String seatType = String.valueOf(item.getSeatType());
-                String keySuffix = StrUtil.join("_", each.getTrainId(), item.getDeparture(), item.getArrival());
-                Object quantityObj = stringRedisTemplate.opsForHash().get(TRAIN_STATION_REMAINING_TICKET + keySuffix, seatType);
+                String trainRouteSuffix = routeKeySuffix(each.getTrainId(), item.getDeparture(), item.getArrival());
+                Object quantityObj = stringRedisTemplate.opsForHash().get(TRAIN_ROUTE_REMAINING_TICKETS + trainRouteSuffix, seatType);
                 int quantity = Optional.ofNullable(quantityObj)
                         .map(Object::toString)
                         .map(Integer::parseInt)
@@ -292,34 +293,34 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
         // 列车查询逻辑较为复杂，详细解析文章查看 https://nageoffer.com/12306/question
         // v2 版本更符合企业级高并发真实场景解决方案，完美解决了 v1 版本性能深渊问题。通过 Jmeter 压测聚合报告得知，性能提升在 300% - 500%+
         // 其实还能有 v3 版本，性能估计在原基础上还能进一步提升一倍。不过 v3 版本太过于复杂，不易读且不易扩展，就不写具体的代码了。面试中 v2 版本已经够和面试官吹的了
-        List<Object> stationDetails = stringRedisTemplate.opsForHash()
-                .multiGet(REGION_TRAIN_STATION_MAPPING, Lists.newArrayList(requestParam.getFromStation(), requestParam.getToStation()));
-        String buildRegionTrainStationHashKey = String.format(REGION_TRAIN_STATION, stationDetails.get(0), stationDetails.get(1));
-        Map<Object, Object> regionTrainStationAllMap = stringRedisTemplate.opsForHash().entries(buildRegionTrainStationHashKey);
-        List<TicketListDTO> seatResults = regionTrainStationAllMap.values().stream()
+        List<Object> cityNames = stringRedisTemplate.opsForHash()
+                .multiGet(STATION_CODE_TO_CITY_NAME, Lists.newArrayList(requestParam.getFromStation(), requestParam.getToStation()));
+        String trainsByCityPairKey = String.format(TRAIN_LIST_BY_CITY_PAIR, cityNames.get(0), cityNames.get(1));
+        Map<Object, Object> trainsByRoute = stringRedisTemplate.opsForHash().entries(trainsByCityPairKey);
+        List<TicketListDTO> seatResults = trainsByRoute.values().stream()
                 .map(each -> JSON.parseObject(each.toString(), TicketListDTO.class))
                 .sorted(new TimeStringComparator())
                 .toList();
         List<String> trainStationPriceKeys = seatResults.stream()
-                .map(each -> String.format(cacheRedisPrefix + TRAIN_STATION_PRICE, each.getTrainId(), each.getDeparture(), each.getArrival()))
+                .map(each -> String.format(cacheRedisPrefix + TRAIN_ROUTE_SEAT_PRICES, each.getTrainId(), each.getDeparture(), each.getArrival()))
                 .toList();
         List<Object> trainStationPriceObjs = stringRedisTemplate.executePipelined((RedisCallback<String>) connection -> {
             trainStationPriceKeys.forEach(each -> connection.stringCommands().get(each.getBytes()));
             return null;
         });
         List<TrainStationPriceDO> trainStationPriceDOList = new ArrayList<>();
-        List<String> trainStationRemainingKeyList = new ArrayList<>();
+        List<String> remainingTicketKeys = new ArrayList<>();
         for (Object each : trainStationPriceObjs) {
             List<TrainStationPriceDO> trainStationPriceList = JSON.parseArray(each.toString(), TrainStationPriceDO.class);
             trainStationPriceDOList.addAll(trainStationPriceList);
             for (TrainStationPriceDO item : trainStationPriceList) {
-                String trainStationRemainingKey = cacheRedisPrefix + TRAIN_STATION_REMAINING_TICKET + StrUtil.join("_", item.getTrainId(), item.getDeparture(), item.getArrival());
-                trainStationRemainingKeyList.add(trainStationRemainingKey);
+                String remainingTicketsKey = cacheRedisPrefix + TRAIN_ROUTE_REMAINING_TICKETS + routeKeySuffix(item.getTrainId(), item.getDeparture(), item.getArrival());
+                remainingTicketKeys.add(remainingTicketsKey);
             }
         }
         List<Object> trainStationRemainingObjs = stringRedisTemplate.executePipelined((RedisCallback<String>) connection -> {
-            for (int i = 0; i < trainStationRemainingKeyList.size(); i++) {
-                connection.hashCommands().hGet(trainStationRemainingKeyList.get(i).getBytes(), trainStationPriceDOList.get(i).getSeatType().toString().getBytes());
+            for (int i = 0; i < remainingTicketKeys.size(); i++) {
+                connection.hashCommands().hGet(remainingTicketKeys.get(i).getBytes(), trainStationPriceDOList.get(i).getSeatType().toString().getBytes());
             }
             return null;
         });
@@ -353,7 +354,7 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
 
     @ILog
     @Idempotent(
-            uniqueKeyPrefix = "index12306-ticket:lock_purchase-tickets:",
+            uniqueKeyPrefix = "index12306-ticket-service:lock:submit-purchase-by-user:",
             key = "T(org.opengoofy.index12306.framework.starter.bases.ApplicationContextHolder).getBean('environment').getProperty('unique-name', '')"
                     + "+'_'+"
                     + "T(org.opengoofy.index12306.frameworks.starter.user.core.UserContext).getUsername()",
@@ -367,7 +368,7 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
         purchaseTicketAbstractChainContext.handler(TicketChainMarkEnum.TRAIN_PURCHASE_TICKET_FILTER.name(), requestParam);
         // v1 版本购票存在 4 个较为严重的问题，v2 版本相比较 v1 版本更具有业务特点以及性能，整体提升较大
         // 写了详细的 v2 版本购票升级指南，详情查看：https://nageoffer.com/12306/question
-        String lockKey = environment.resolvePlaceholders(String.format(LOCK_PURCHASE_TICKETS, requestParam.getTrainId()));
+        String lockKey = environment.resolvePlaceholders(String.format(LOCK_PURCHASE_BY_TRAIN, requestParam.getTrainId()));
         RLock lock = redissonClient.getLock(lockKey);
         lock.lock();
         try {
@@ -387,7 +388,7 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
 
     @ILog
     @Idempotent(
-            uniqueKeyPrefix = "index12306-ticket:lock_purchase-tickets:",
+            uniqueKeyPrefix = "index12306-ticket-service:lock:submit-purchase-by-user:",
             key = "T(org.opengoofy.index12306.framework.starter.bases.ApplicationContextHolder).getBean('environment').getProperty('unique-name', '')"
                     + "+'_'+"
                     + "T(org.opengoofy.index12306.frameworks.starter.user.core.UserContext).getUsername()",
@@ -421,7 +422,7 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
         Map<Integer, List<PurchaseTicketPassengerDetailDTO>> seatTypeMap = requestParam.getPassengers().stream()
                 .collect(Collectors.groupingBy(PurchaseTicketPassengerDetailDTO::getSeatType));
         seatTypeMap.forEach((searType, count) -> {
-            String lockKey = environment.resolvePlaceholders(String.format(LOCK_PURCHASE_TICKETS_V2, requestParam.getTrainId(), searType));
+            String lockKey = environment.resolvePlaceholders(String.format(LOCK_PURCHASE_BY_TRAIN_AND_SEAT_TYPE, requestParam.getTrainId(), searType));
             ReentrantLock localLock = localLockMap.getIfPresent(lockKey);
             if (localLock == null) {
                 synchronized (TicketService.class) {
@@ -462,7 +463,7 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
         String trainId = requestParam.getTrainId();
         // 节假日高并发购票Redis能扛得住么？详情查看：https://nageoffer.com/12306/question
         TrainDO trainDO = distributedCache.safeGet(
-                TRAIN_INFO + trainId,
+                TRAIN_INFO_BY_ID + trainId,
                 TrainDO.class,
                 () -> trainMapper.selectById(trainId),
                 ADVANCE_TICKET_DAY,
@@ -567,10 +568,10 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
                         .collect(Collectors.groupingBy(TicketOrderPassengerDetailRespDTO::getSeatType));
                 List<RouteDTO> routeDTOList = trainStationService.listTakeoutTrainStationRoute(trainId, departure, arrival);
                 routeDTOList.forEach(each -> {
-                    String keySuffix = StrUtil.join("_", trainId, each.getStartStation(), each.getEndStation());
+                    String trainRouteSuffix = routeKeySuffix(trainId, each.getStartStation(), each.getEndStation());
                     seatTypeMap.forEach((seatType, ticketOrderPassengerDetailRespDTOList) -> {
                         stringRedisTemplate.opsForHash()
-                                .increment(TRAIN_STATION_REMAINING_TICKET + keySuffix, String.valueOf(seatType), ticketOrderPassengerDetailRespDTOList.size());
+                                .increment(TRAIN_ROUTE_REMAINING_TICKETS + trainRouteSuffix, String.valueOf(seatType), ticketOrderPassengerDetailRespDTOList.size());
                     });
                 });
             } catch (Throwable ex) {
@@ -653,7 +654,7 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
     private final ScheduledExecutorService tokenIsNullRefreshExecutor = Executors.newScheduledThreadPool(1);
 
     private void tokenIsNullRefreshToken(PurchaseTicketReqDTO requestParam, TokenResultDTO tokenResult) {
-        RLock lock = redissonClient.getLock(String.format(LOCK_TOKEN_BUCKET_ISNULL, requestParam.getTrainId()));
+        RLock lock = redissonClient.getLock(String.format(LOCK_RECHECK_EMPTY_TOKEN_BUCKET, requestParam.getTrainId()));
         if (!lock.tryLock()) {
             return;
         }

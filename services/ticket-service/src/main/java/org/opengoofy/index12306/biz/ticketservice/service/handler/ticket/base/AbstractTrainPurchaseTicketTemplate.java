@@ -33,7 +33,8 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 
 import java.util.List;
 
-import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.TRAIN_STATION_REMAINING_TICKET;
+import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.routeKeySuffix;
+import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.TRAIN_ROUTE_REMAINING_TICKETS;
 
 /**
  * 抽象高铁购票模板基础服务
@@ -74,8 +75,8 @@ public abstract class AbstractTrainPurchaseTicketTemplate implements IPurchaseTi
             StringRedisTemplate stringRedisTemplate = (StringRedisTemplate) distributedCache.getInstance();
             List<RouteDTO> routeDTOList = trainStationService.listTakeoutTrainStationRoute(trainId, departure, arrival);
             routeDTOList.forEach(each -> {
-                String keySuffix = StrUtil.join("_", trainId, each.getStartStation(), each.getEndStation());
-                stringRedisTemplate.opsForHash().increment(TRAIN_STATION_REMAINING_TICKET + keySuffix, String.valueOf(requestParam.getSeatType()), -actualResult.size());
+                String trainRouteSuffix = routeKeySuffix(trainId, each.getStartStation(), each.getEndStation());
+                stringRedisTemplate.opsForHash().increment(TRAIN_ROUTE_REMAINING_TICKETS + trainRouteSuffix, String.valueOf(requestParam.getSeatType()), -actualResult.size());
             });
         }
         return actualResult;

@@ -18,7 +18,6 @@
 package org.opengoofy.index12306.biz.ticketservice.job;
 
 import cn.hutool.core.collection.CollUtil;
-import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.xxl.job.core.handler.annotation.XxlJob;
@@ -38,8 +37,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
+import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.routeKeySuffix;
 import static org.opengoofy.index12306.biz.ticketservice.common.constant.Index12306Constant.ADVANCE_TICKET_DAY;
-import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.TRAIN_STATION_REMAINING_TICKET;
+import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.TRAIN_ROUTE_REMAINING_TICKETS;
 
 /**
  * 列车站点余票定时任务
@@ -78,29 +78,29 @@ public class TrainStationRemainingTicketJobHandler extends AbstractTrainStationJ
             for (TrainStationRelationDO item : trainStationRelationDOList) {
                 Long trainId = item.getTrainId();
                 TrainDO trainDO = trainMapper.selectById(trainId);
-                Map<String, String> trainStationRemainingTicket = new HashMap<>();
+                Map<String, String> remainingTicketsBySeatType = new HashMap<>();
                 switch (trainDO.getTrainType()) {
                     case 0 -> {
-                        trainStationRemainingTicket.put("0", "10");
-                        trainStationRemainingTicket.put("1", "140");
-                        trainStationRemainingTicket.put("2", "810");
+                        remainingTicketsBySeatType.put("0", "10");
+                        remainingTicketsBySeatType.put("1", "140");
+                        remainingTicketsBySeatType.put("2", "810");
                     }
                     case 1 -> {
-                        trainStationRemainingTicket.put("3", "96");
-                        trainStationRemainingTicket.put("4", "192");
-                        trainStationRemainingTicket.put("5", "216");
-                        trainStationRemainingTicket.put("13", "216");
+                        remainingTicketsBySeatType.put("3", "96");
+                        remainingTicketsBySeatType.put("4", "192");
+                        remainingTicketsBySeatType.put("5", "216");
+                        remainingTicketsBySeatType.put("13", "216");
                     }
                     case 2 -> {
-                        trainStationRemainingTicket.put("6", "96");
-                        trainStationRemainingTicket.put("7", "192");
-                        trainStationRemainingTicket.put("8", "216");
-                        trainStationRemainingTicket.put("13", "216");
+                        remainingTicketsBySeatType.put("6", "96");
+                        remainingTicketsBySeatType.put("7", "192");
+                        remainingTicketsBySeatType.put("8", "216");
+                        remainingTicketsBySeatType.put("13", "216");
                     }
                 }
                 StringRedisTemplate stringRedisTemplate = (StringRedisTemplate) distributedCache.getInstance();
-                String buildCacheKey = TRAIN_STATION_REMAINING_TICKET + StrUtil.join("_", each.getId(), item.getDeparture(), item.getArrival());
-                stringRedisTemplate.opsForHash().putAll(buildCacheKey, trainStationRemainingTicket);
+                String buildCacheKey = TRAIN_ROUTE_REMAINING_TICKETS + routeKeySuffix(each.getId(), item.getDeparture(), item.getArrival());
+                stringRedisTemplate.opsForHash().putAll(buildCacheKey, remainingTicketsBySeatType);
                 stringRedisTemplate.expire(buildCacheKey, ADVANCE_TICKET_DAY, TimeUnit.DAYS);
             }
         }

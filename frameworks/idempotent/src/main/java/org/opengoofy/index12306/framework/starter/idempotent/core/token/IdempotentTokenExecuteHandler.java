@@ -45,7 +45,7 @@ public final class IdempotentTokenExecuteHandler extends AbstractIdempotentExecu
     private final IdempotentProperties idempotentProperties;
 
     private static final String TOKEN_KEY = "token";
-    private static final String TOKEN_PREFIX_KEY = "idempotent:token:";
+    private static final String IDEMPOTENCY_TOKEN_PREFIX = "index12306-framework:idempotency:token:";
     private static final long TOKEN_EXPIRED_TIME = 6000;
 
     @Override
@@ -55,7 +55,7 @@ public final class IdempotentTokenExecuteHandler extends AbstractIdempotentExecu
 
     @Override
     public String createToken() {
-        String token = Optional.ofNullable(Strings.emptyToNull(idempotentProperties.getPrefix())).orElse(TOKEN_PREFIX_KEY) + UUID.randomUUID();
+        String token = Optional.ofNullable(Strings.emptyToNull(idempotentProperties.getPrefix())).orElse(IDEMPOTENCY_TOKEN_PREFIX) + UUID.randomUUID();
         distributedCache.put(token, "", Optional.ofNullable(idempotentProperties.getTimeout()).orElse(TOKEN_EXPIRED_TIME));
         return token;
     }

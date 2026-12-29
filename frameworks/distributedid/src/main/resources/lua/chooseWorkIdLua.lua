@@ -1,4 +1,4 @@
-local hashKey = 'snowflake_work_id_key'
+local hashKey = 'index12306-framework:id:snowflake-worker-state'
 local dataCenterIdKey = 'dataCenterId'
 local workIdKey = 'workId'
 

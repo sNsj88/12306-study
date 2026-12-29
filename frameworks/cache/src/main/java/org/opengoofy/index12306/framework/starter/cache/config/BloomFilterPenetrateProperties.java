@@ -33,7 +33,7 @@ public class BloomFilterPenetrateProperties {
     /**
      * 布隆过滤器默认实例名称
      */
-    private String name = "cache_penetration_bloom_filter";
+    private String name = "index12306-framework:cache:penetration-bloom";
 
     /**
      * 每个元素的预期插入量

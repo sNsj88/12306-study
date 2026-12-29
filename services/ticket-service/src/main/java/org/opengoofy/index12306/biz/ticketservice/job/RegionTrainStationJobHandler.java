@@ -46,7 +46,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import static org.opengoofy.index12306.biz.ticketservice.common.constant.Index12306Constant.ADVANCE_TICKET_DAY;
-import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.REGION_TRAIN_STATION;
+import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.TRAIN_SCHEDULE_BY_CITY_PAIR_AND_DATE;
 
 /**
  * 地区站点查询定时任务
@@ -90,7 +90,7 @@ public class RegionTrainStationJobHandler extends IJobHandler {
                         tuples.add(tuple);
                     }
                     StringRedisTemplate stringRedisTemplate = (StringRedisTemplate) distributedCache.getInstance();
-                    String buildCacheKey = REGION_TRAIN_STATION + StrUtil.join("_", startRegion, endRegion, dateTime);
+                    String buildCacheKey = String.format(TRAIN_SCHEDULE_BY_CITY_PAIR_AND_DATE, startRegion, endRegion, dateTime);
                     stringRedisTemplate.opsForZSet().add(buildCacheKey, tuples);
                     stringRedisTemplate.expire(buildCacheKey, ADVANCE_TICKET_DAY, TimeUnit.DAYS);
                 }

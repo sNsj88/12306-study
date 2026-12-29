@@ -53,7 +53,7 @@ import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
-import static org.opengoofy.index12306.biz.userservice.common.constant.RedisKeyConstant.USER_PASSENGER_LIST;
+import static org.opengoofy.index12306.biz.userservice.common.constant.RedisKeyConstant.PASSENGER_LIST_BY_USERNAME;
 
 /**
  * 乘车人接口实现层
@@ -78,7 +78,7 @@ public class PassengerServiceImpl implements PassengerService {
 
     private String getActualUserPassengerListStr(String username) {
         return distributedCache.safeGet(
-                USER_PASSENGER_LIST + username,
+                PASSENGER_LIST_BY_USERNAME + username,
                 String.class,
                 () -> {
                     LambdaQueryWrapper<PassengerDO> queryWrapper = Wrappers.lambdaQuery(PassengerDO.class)
@@ -151,7 +151,7 @@ public class PassengerServiceImpl implements PassengerService {
     }
 
     @Idempotent(
-            uniqueKeyPrefix = "index12306-user:lock_passenger-alter:",
+            uniqueKeyPrefix = "index12306-user-service:lock:modify-passengers-by-username:",
             key = "T(org.opengoofy.index12306.frameworks.starter.user.core.UserContext).getUsername()",
             type = IdempotentTypeEnum.SPEL,
             scene = IdempotentSceneEnum.RESTAPI,
@@ -179,7 +179,7 @@ public class PassengerServiceImpl implements PassengerService {
 
 
     private void delUserPassengerCache(String username) {
-        distributedCache.delete(USER_PASSENGER_LIST + username);
+        distributedCache.delete(PASSENGER_LIST_BY_USERNAME + username);
     }
 
     private void verifyPassenger(PassengerReqDTO requestParam) {

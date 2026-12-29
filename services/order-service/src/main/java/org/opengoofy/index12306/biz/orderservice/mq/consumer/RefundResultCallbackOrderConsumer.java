@@ -57,7 +57,7 @@ public class RefundResultCallbackOrderConsumer implements RocketMQListener<Messa
     private final OrderItemService orderItemService;
 
     @Idempotent(
-            uniqueKeyPrefix = "index12306-order:refund_result_callback:",
+            uniqueKeyPrefix = "index12306-order-service:dedup:refund-callback:",
             key = "#message.getKeys()+'_'+#message.hashCode()",
             type = IdempotentTypeEnum.SPEL,
             scene = IdempotentSceneEnum.MQ,

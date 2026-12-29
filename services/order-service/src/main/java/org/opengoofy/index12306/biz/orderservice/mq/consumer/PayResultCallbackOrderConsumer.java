@@ -51,7 +51,7 @@ public class PayResultCallbackOrderConsumer implements RocketMQListener<MessageW
     private final OrderService orderService;
 
     @Idempotent(
-            uniqueKeyPrefix = "index12306-order:pay_result_callback:",
+            uniqueKeyPrefix = "index12306-order-service:dedup:payment-callback:",
             key = "#message.getKeys()+'_'+#message.hashCode()",
             type = IdempotentTypeEnum.SPEL,
             scene = IdempotentSceneEnum.MQ,

@@ -54,7 +54,7 @@ public class CanalCommonSyncBinlogConsumer implements RocketMQListener<CanalBinl
     private String ticketAvailabilityCacheUpdateType;
 
     @Idempotent(
-            uniqueKeyPrefix = "index12306-ticket:binlog_sync:",
+            uniqueKeyPrefix = "index12306-ticket-service:dedup:canal-binlog:",
             key = "#message.getId()+'_'+#message.hashCode()",
             type = IdempotentTypeEnum.SPEL,
             scene = IdempotentSceneEnum.MQ,

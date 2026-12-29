@@ -23,123 +23,82 @@ package org.opengoofy.index12306.biz.ticketservice.common.constant;
  */
 public final class RedisKeyConstant {
 
-    /**
-     * 列车基本信息，Key Prefix + 列车ID
-     */
-    public static final String TRAIN_INFO = "index12306-ticket-service:train_info:";
+    /** String，列车 ID → 列车班次基础信息 JSON */
+    public static final String TRAIN_INFO_BY_ID = "index12306-ticket-service:train:info:";
 
-    /**
-     * 地区与站点映射查询
-     */
-    public static final String REGION_TRAIN_STATION_MAPPING = "index12306-ticket-service:region_train_station_mapping";
+    /** Hash，车站编码 → 所属城市名称，如 NKH → 南京 */
+    public static final String STATION_CODE_TO_CITY_NAME = "index12306-ticket-service:station:code-to-city-name";
 
-    /**
-     * 站点查询分布式锁 Key
-     */
-    public static final String LOCK_REGION_TRAIN_STATION_MAPPING = "index12306-ticket-service:lock:region_train_station_mapping";
+    /** 重建车站编码与所属城市映射的锁 */
+    public static final String LOCK_LOAD_STATION_CITY_MAP = "index12306-ticket-service:lock:load-station-city-map";
 
-    /**
-     * 站点查询，Key Prefix + 起始城市_终点城市_日期
-     */
-    public static final String REGION_TRAIN_STATION = "index12306-ticket-service:region_train_station:%s_%s";
+    /** Hash，按出发城市和到达城市查询。Field 为 列车ID_出发站_到达站，值为车次摘要 JSON */
+    public static final String TRAIN_LIST_BY_CITY_PAIR = "index12306-ticket-service:train:list-by-city-pair:%s:%s";
 
-    /**
-     * 站点查询分布式锁 Key
-     */
-    public static final String LOCK_REGION_TRAIN_STATION = "index12306-ticket-service:lock:region_train_station";
+    /** 重建城市间车次列表的全局锁 */
+    public static final String LOCK_LOAD_TRAINS_BY_CITY_PAIR = "index12306-ticket-service:lock:load-trains-by-city-pair";
 
-    /**
-     * 列车站点座位价格查询，Key Prefix + 列车ID_起始城市_终点城市
-     */
-    public static final String TRAIN_STATION_PRICE = "index12306-ticket-service:train_station_price:%s_%s_%s";
+    /** String，列车 ID、出发站、到达站 → 各席别票价 JSON 数组（分） */
+    public static final String TRAIN_ROUTE_SEAT_PRICES = "index12306-ticket-service:train:route:seat-prices:%s:%s:%s";
 
-    /**
-     * 地区以及车站查询，Key Prefix + ( 车站名称 or 查询方式 )
-     */
-    public static final String REGION_STATION = "index12306-ticket-service:region-station:";
+    /** String，按名称或地区分组类型查询的候选地点 JSON */
+    public static final String LOCATION_SEARCH_RESULTS = "index12306-ticket-service:location:search-results:";
 
-    /**
-     * 站点余票查询，Key Prefix + 列车ID_起始站点_终点
-     */
-    public static final String TRAIN_STATION_REMAINING_TICKET = "index12306-ticket-service:train_station_remaining_ticket:";
+    /** Hash，按列车 ID、出发站、到达站查询。席别编码 → 剩余票数 */
+    public static final String TRAIN_ROUTE_REMAINING_TICKETS = "index12306-ticket-service:train:route:remaining-tickets:";
 
-    /**
-     * 列车车厢查询，Key Prefix + 列车ID
-     */
-    public static final String TRAIN_CARRIAGE = "index12306-ticket-service:train_carriage:";
+    /** Hash，按列车 ID 查询。车厢类型 → 车厢编号列表 */
+    public static final String CARRIAGES_BY_TRAIN_AND_TYPE = "index12306-ticket-service:train:carriages-by-type:";
 
-    /**
-     * 车厢余票查询，Key Prefix + 列车ID_起始站点_终点
-     */
-    public static final String TRAIN_STATION_CARRIAGE_REMAINING_TICKET = "index12306-ticket-service:train_station_carriage_remaining_ticket:";
+    /** Hash，按列车 ID、出发站、到达站查询。车厢号 → 剩余座位数 */
+    public static final String ROUTE_REMAINING_SEATS_BY_CARRIAGE = "index12306-ticket-service:train:route:remaining-seats-by-carriage:";
 
-    /**
-     * 站点详细信息查询，Key Prefix + 列车ID_起始站点_终点
-     */
-    public static final String TRAIN_STATION_DETAIL = "index12306-ticket-service:train_station_detail:";
+    /** Hash，列车 ID、出发站、到达站 → 区间运行详情 */
+    public static final String TRAIN_ROUTE_DETAILS = "index12306-ticket-service:train:route:details:";
 
-    /**
-     * 列车路线信息查询，Key Prefix + 列车ID
-     */
-    public static final String TRAIN_STATION_STOPOVER_DETAIL = "index12306-ticket-service:train_station_stopover_detail:";
+    /** 列车 ID → 经停站点信息 */
+    public static final String TRAIN_STOPS_BY_TRAIN_ID = "index12306-ticket-service:train:stops:";
 
-    /**
-     * 列车站点缓存
-     */
-    public static final String STATION_ALL = "index12306-ticket-service:all_station";
+    /** 全部车站列表，Redis 和本地缓存共用 */
+    public static final String ALL_STATIONS = "index12306-ticket-service:station:all";
 
-    /**
-     * 列车车厢状态， Key Prefix + 列车 ID + 起始站点 + 目的站点 + 车厢编号
-     */
-    public static final String TRAIN_CARRIAGE_SEAT_STATUS = "index12306-ticket-service:train_carriage_seat_status:";
+    /** 列车区间内的车厢座位状态 */
+    public static final String SEAT_STATUS_BY_TRAIN_CARRIAGE = "index12306-ticket-service:train:carriage:seat-status:";
 
-    /**
-     * 用户购票分布式锁 Key
-     */
-    public static final String LOCK_PURCHASE_TICKETS = "${unique-name:}index12306-ticket-service:lock:purchase_tickets_%s";
+    /** 按列车 ID 串行购票（V1） */
+    public static final String LOCK_PURCHASE_BY_TRAIN = "${unique-name:}index12306-ticket-service:lock:purchase-by-train:%s";
 
-    /**
-     * 用户购票分布式锁 Key v2
-     */
-    public static final String LOCK_PURCHASE_TICKETS_V2 = "${unique-name:}index12306-ticket-service:lock:purchase_tickets_%s_%d";
+    /** 按列车 ID 和席别串行购票（V2） */
+    public static final String LOCK_PURCHASE_BY_TRAIN_AND_SEAT_TYPE = "${unique-name:}index12306-ticket-service:lock:purchase-by-train-and-seat-type:%s:%d";
 
-    /**
-     * 获取全部地点集合 Key
-     */
-    public static final String QUERY_ALL_REGION_LIST = "index12306-ticket-service:query_all_region_list";
+    /** Hash，地区或车站编码 → 名称，用于校验地点是否存在 */
+    public static final String LOCATION_CODE_TO_NAME = "index12306-ticket-service:location:code-to-name";
 
-    /**
-     * 列车购买令牌桶，Key Prefix + 列车ID
-     */
-    public static final String TICKET_AVAILABILITY_TOKEN_BUCKET = "index12306-ticket-service:ticket_availability_token_bucket:";
+    /** Hash，按列车 ID 分桶。出发站_到达站_席别 → 可用购票令牌数 */
+    public static final String PURCHASE_TOKENS_BY_TRAIN = "index12306-ticket-service:train:purchase-token-bucket:";
 
-    /**
-     * 获取全部地点集合分布式锁 Key
-     */
-    public static final String LOCK_QUERY_ALL_REGION_LIST = "index12306-ticket-service:lock:query_all_region_list";
+    /** 加载地点编码表的锁 */
+    public static final String LOCK_LOAD_LOCATION_NAMES = "index12306-ticket-service:lock:load-location-names";
 
-    /**
-     * 获取列车车厢数量集合分布式锁 Key
-     */
-    public static final String LOCK_QUERY_CARRIAGE_NUMBER_LIST = "index12306-ticket-service:lock:query_carriage_number_list_%s";
+    /** 按列车 ID 加载车厢编号的锁 */
+    public static final String LOCK_LOAD_TRAIN_CARRIAGES = "index12306-ticket-service:lock:load-train-carriages:%s";
 
-    /**
-     * 获取地区以及站点集合分布式锁 Key
-     */
-    public static final String LOCK_QUERY_REGION_STATION_LIST = "index12306-ticket-service:lock:query_region_station_list_%s";
+    /** 按查询条件加载地点搜索结果的锁 */
+    public static final String LOCK_LOAD_LOCATION_SEARCH = "index12306-ticket-service:lock:load-location-search:%s";
 
-    /**
-     * 获取相邻座位余票分布式锁 Key
-     */
-    public static final String LOCK_SAFE_LOAD_SEAT_MARGIN_GET = "index12306-ticket-service:lock:safe_load_seat_margin_%s";
+    /** 按列车 ID、出发站、到达站重建余票的锁 */
+    public static final String LOCK_LOAD_ROUTE_REMAINING_TICKETS = "index12306-ticket-service:lock:load-route-remaining-tickets:%s";
 
-    /**
-     * 列车购买令牌桶加载数据 Key
-     */
-    public static final String LOCK_TICKET_AVAILABILITY_TOKEN_BUCKET = "index12306-ticket-service:lock:ticket_availability_token_bucket:%s";
+    /** 按列车 ID 初始化购票令牌桶的锁 */
+    public static final String LOCK_INIT_PURCHASE_TOKEN_BUCKET = "index12306-ticket-service:lock:init-purchase-token-bucket:%s";
 
-    /**
-     * 令牌获取失败分布式锁 Key
-     */
-    public static final String LOCK_TOKEN_BUCKET_ISNULL = "index12306-ticket-service:lock:token-bucket-isnull:%s";
+    /** 按列车 ID 复核令牌不足的锁 */
+    public static final String LOCK_RECHECK_EMPTY_TOKEN_BUCKET = "index12306-ticket-service:lock:recheck-empty-token-bucket:%s";
+
+    /** ZSet，定时任务按城市对和日期写入的车次索引，与在线查询的 Hash 隔离 */
+    public static final String TRAIN_SCHEDULE_BY_CITY_PAIR_AND_DATE = "index12306-ticket-service:train:schedule-by-city-pair-and-date:%s:%s:%s";
+
+    public static String routeKeySuffix(Object trainId, String departure, String arrival) {
+        return trainId + ":" + departure + ":" + arrival;
+    }
 }

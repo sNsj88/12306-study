@@ -49,7 +49,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.TRAIN_STATION_REMAINING_TICKET;
+import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.routeKeySuffix;
+import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.TRAIN_ROUTE_REMAINING_TICKETS;
 
 /**
  * 延迟关闭订单消费者
@@ -75,7 +76,7 @@ public class DelayCloseOrderConsumer implements RocketMQListener<MessageWrapper<
     private String ticketAvailabilityCacheUpdateType;
 
     @Idempotent(
-            uniqueKeyPrefix = "index12306-ticket:delay_close_order:",
+            uniqueKeyPrefix = "index12306-ticket-service:dedup:delayed-order-close:",
             key = "#delayCloseOrderEventMessageWrapper.getKeys()+'_'+#delayCloseOrderEventMessageWrapper.hashCode()",
             type = IdempotentTypeEnum.SPEL,
             scene = IdempotentSceneEnum.MQ,
@@ -114,10 +115,10 @@ public class DelayCloseOrderConsumer implements RocketMQListener<MessageWrapper<
                         .collect(Collectors.groupingBy(TrainPurchaseTicketRespDTO::getSeatType));
                 List<RouteDTO> routeDTOList = trainStationService.listTakeoutTrainStationRoute(trainId, departure, arrival);
                 routeDTOList.forEach(each -> {
-                    String keySuffix = StrUtil.join("_", trainId, each.getStartStation(), each.getEndStation());
+                    String trainRouteSuffix = routeKeySuffix(trainId, each.getStartStation(), each.getEndStation());
                     seatTypeMap.forEach((seatType, trainPurchaseTicketRespDTOList) -> {
                         stringRedisTemplate.opsForHash()
-                                .increment(TRAIN_STATION_REMAINING_TICKET + keySuffix, String.valueOf(seatType), trainPurchaseTicketRespDTOList.size());
+                                .increment(TRAIN_ROUTE_REMAINING_TICKETS + trainRouteSuffix, String.valueOf(seatType), trainPurchaseTicketRespDTOList.size());
                     });
                 });
                 TicketOrderDetailRespDTO ticketOrderDetail = BeanUtil.convert(delayCloseOrderEvent, TicketOrderDetailRespDTO.class);

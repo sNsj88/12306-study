@@ -48,9 +48,9 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import static org.opengoofy.index12306.biz.ticketservice.common.constant.Index12306Constant.ADVANCE_TICKET_DAY;
-import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.STATION_ALL;
-import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.REGION_STATION;
-import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.LOCK_QUERY_REGION_STATION_LIST;
+import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.ALL_STATIONS;
+import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.LOCATION_SEARCH_RESULTS;
+import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.LOCK_LOAD_LOCATION_SEARCH;
 
 /**
  * 地区以及车站接口实现层
@@ -78,7 +78,7 @@ public class RegionStationImpl implements RegionStationService {
     public List<RegionStationQueryRespDTO> listRegionStation(RegionStationQueryReqDTO requestParam) {
         String key;
         if (StrUtil.isNotBlank(requestParam.getName())) {
-            key  = REGION_STATION  + requestParam.getName();
+            key  = LOCATION_SEARCH_RESULTS  + requestParam.getName();
 
             return safeGetRegionStation(
                     key ,
@@ -93,7 +93,7 @@ public class RegionStationImpl implements RegionStationService {
                     requestParam.getName()
             );
         }
-        key  = REGION_STATION  + requestParam.getQueryType();
+        key  = LOCATION_SEARCH_RESULTS  + requestParam.getQueryType();
         LambdaQueryWrapper<RegionDO> queryWrapper = switch (requestParam.getQueryType()) {
             case 0 -> Wrappers.lambdaQuery(RegionDO.class)
                     .eq(RegionDO::getPopularFlag, FlagEnum.TRUE.code());
@@ -121,7 +121,7 @@ public class RegionStationImpl implements RegionStationService {
 
     @Override
     public List<StationQueryRespDTO> listAllStation() {
-        return stationLocalCache.get(STATION_ALL, key -> {
+        return stationLocalCache.get(ALL_STATIONS, key -> {
 
             StationQueryRespDTO[] stations = distributedCache.safeGet(
                     key,
@@ -143,7 +143,7 @@ public class RegionStationImpl implements RegionStationService {
         if (CollUtil.isNotEmpty(result = JSON.parseArray(distributedCache.get(key, String.class), RegionStationQueryRespDTO.class))) {
             return result;
         }
-        String lockKey = String.format(LOCK_QUERY_REGION_STATION_LIST, param);
+        String lockKey = String.format(LOCK_LOAD_LOCATION_SEARCH, param);
         RLock lock = redissonClient.getLock(lockKey);
         lock.lock();
         try {

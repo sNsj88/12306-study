@@ -56,7 +56,7 @@ import java.math.BigDecimal;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
-import static org.opengoofy.index12306.biz.payservice.common.constant.RedisKeyConstant.ORDER_PAY_RESULT_INFO;
+import static org.opengoofy.index12306.biz.payservice.common.constant.RedisKeyConstant.PAYMENT_RESULT_BY_ORDER_SN;
 
 /**
  * 支付接口层实现
@@ -74,13 +74,13 @@ public class PayServiceImpl implements PayService {
 
     @Idempotent(
             type = IdempotentTypeEnum.SPEL,
-            uniqueKeyPrefix = "index12306-pay:lock_create_pay:",
+            uniqueKeyPrefix = "index12306-pay-service:lock:create-payment-by-order:",
             key = "#requestParam.getOutOrderSn()"
     )
     @Transactional(rollbackFor = Exception.class)
     @Override
     public PayRespDTO commonPay(PayRequest requestParam) {
-        PayRespDTO cacheResult = distributedCache.get(ORDER_PAY_RESULT_INFO + requestParam.getOrderSn(), PayRespDTO.class);
+        PayRespDTO cacheResult = distributedCache.get(PAYMENT_RESULT_BY_ORDER_SN + requestParam.getOrderSn(), PayRespDTO.class);
         if (cacheResult != null) {
             return cacheResult;
         }
@@ -99,7 +99,7 @@ public class PayServiceImpl implements PayService {
             log.error("支付单创建失败，支付聚合根：{}", JSON.toJSONString(requestParam));
             throw new ServiceException("支付单创建失败");
         }
-        distributedCache.put(ORDER_PAY_RESULT_INFO + requestParam.getOrderSn(), JSON.toJSONString(result), 10, TimeUnit.MINUTES);
+        distributedCache.put(PAYMENT_RESULT_BY_ORDER_SN + requestParam.getOrderSn(), JSON.toJSONString(result), 10, TimeUnit.MINUTES);
         return BeanUtil.convert(result, PayRespDTO.class);
     }
 

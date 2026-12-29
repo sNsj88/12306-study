@@ -42,6 +42,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
+import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.routeKeySuffix;
 import static org.opengoofy.index12306.biz.ticketservice.common.constant.Index12306Constant.ADVANCE_TICKET_DAY;
 import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.*;
 
@@ -60,17 +61,17 @@ public class SeatMarginCacheLoader {
     private final TrainStationService trainStationService;
 
     public Map<String, String> load(String trainId, String seatType, String departure, String arrival) {
-        Map<String, Map<String, String>> trainStationRemainingTicketMaps = new LinkedHashMap<>();
-        String keySuffix = CacheUtil.buildKey(trainId, departure, arrival);
+        Map<String, Map<String, String>> remainingTicketsByRoute = new LinkedHashMap<>();
+        String trainRouteSuffix = routeKeySuffix(trainId, departure, arrival);
         // 缓存带来的分布式互斥锁还有哪些优化项？详情查看：https://nageoffer.com/12306/question
-        RLock lock = redissonClient.getLock(String.format(LOCK_SAFE_LOAD_SEAT_MARGIN_GET, keySuffix));
+        RLock lock = redissonClient.getLock(String.format(LOCK_LOAD_ROUTE_REMAINING_TICKETS, trainRouteSuffix));
         lock.lock();
         try {
             StringRedisTemplate stringRedisTemplate = (StringRedisTemplate) distributedCache.getInstance();
-            Object quantityObj = stringRedisTemplate.opsForHash().get(TRAIN_STATION_REMAINING_TICKET + keySuffix, seatType);
+            Object quantityObj = stringRedisTemplate.opsForHash().get(TRAIN_ROUTE_REMAINING_TICKETS + trainRouteSuffix, seatType);
             if (CacheUtil.isNullOrBlank(quantityObj)) {
                 TrainDO trainDO = distributedCache.safeGet(
-                        TRAIN_INFO + trainId,
+                        TRAIN_INFO_BY_ID + trainId,
                         TrainDO.class,
                         () -> trainMapper.selectById(trainId),
                         ADVANCE_TICKET_DAY,
@@ -82,50 +83,50 @@ public class SeatMarginCacheLoader {
                         // TODO 通过已有列车类型座位枚举重构
                         case 0 -> {
                             for (RouteDTO each : routeDTOList) {
-                                Map<String, String> trainStationRemainingTicket = new LinkedHashMap<>();
-                                trainStationRemainingTicket.put("0", selectSeatMargin(trainId, 0, each.getStartStation(), each.getEndStation()));
-                                trainStationRemainingTicket.put("1", selectSeatMargin(trainId, 1, each.getStartStation(), each.getEndStation()));
-                                trainStationRemainingTicket.put("2", selectSeatMargin(trainId, 2, each.getStartStation(), each.getEndStation()));
-                                String actualKeySuffix = CacheUtil.buildKey(trainId, each.getStartStation(), each.getEndStation());
-                                trainStationRemainingTicketMaps.put(TRAIN_STATION_REMAINING_TICKET + actualKeySuffix, trainStationRemainingTicket);
+                                Map<String, String> remainingTicketsBySeatType = new LinkedHashMap<>();
+                                remainingTicketsBySeatType.put("0", selectSeatMargin(trainId, 0, each.getStartStation(), each.getEndStation()));
+                                remainingTicketsBySeatType.put("1", selectSeatMargin(trainId, 1, each.getStartStation(), each.getEndStation()));
+                                remainingTicketsBySeatType.put("2", selectSeatMargin(trainId, 2, each.getStartStation(), each.getEndStation()));
+                                String actualKeySuffix = routeKeySuffix(trainId, each.getStartStation(), each.getEndStation());
+                                remainingTicketsByRoute.put(TRAIN_ROUTE_REMAINING_TICKETS + actualKeySuffix, remainingTicketsBySeatType);
                             }
                         }
                         case 1 -> {
                             for (RouteDTO each : routeDTOList) {
-                                Map<String, String> trainStationRemainingTicket = new LinkedHashMap<>();
-                                trainStationRemainingTicket.put("3", selectSeatMargin(trainId, 3, each.getStartStation(), each.getEndStation()));
-                                trainStationRemainingTicket.put("4", selectSeatMargin(trainId, 4, each.getStartStation(), each.getEndStation()));
-                                trainStationRemainingTicket.put("5", selectSeatMargin(trainId, 5, each.getStartStation(), each.getEndStation()));
-                                trainStationRemainingTicket.put("13", selectSeatMargin(trainId, 13, each.getStartStation(), each.getEndStation()));
-                                String actualKeySuffix = CacheUtil.buildKey(trainId, each.getStartStation(), each.getEndStation());
-                                trainStationRemainingTicketMaps.put(TRAIN_STATION_REMAINING_TICKET + actualKeySuffix, trainStationRemainingTicket);
+                                Map<String, String> remainingTicketsBySeatType = new LinkedHashMap<>();
+                                remainingTicketsBySeatType.put("3", selectSeatMargin(trainId, 3, each.getStartStation(), each.getEndStation()));
+                                remainingTicketsBySeatType.put("4", selectSeatMargin(trainId, 4, each.getStartStation(), each.getEndStation()));
+                                remainingTicketsBySeatType.put("5", selectSeatMargin(trainId, 5, each.getStartStation(), each.getEndStation()));
+                                remainingTicketsBySeatType.put("13", selectSeatMargin(trainId, 13, each.getStartStation(), each.getEndStation()));
+                                String actualKeySuffix = routeKeySuffix(trainId, each.getStartStation(), each.getEndStation());
+                                remainingTicketsByRoute.put(TRAIN_ROUTE_REMAINING_TICKETS + actualKeySuffix, remainingTicketsBySeatType);
                             }
                         }
                         case 2 -> {
                             for (RouteDTO each : routeDTOList) {
-                                Map<String, String> trainStationRemainingTicket = new LinkedHashMap<>();
-                                trainStationRemainingTicket.put("6", selectSeatMargin(trainId, 6, each.getStartStation(), each.getEndStation()));
-                                trainStationRemainingTicket.put("7", selectSeatMargin(trainId, 7, each.getStartStation(), each.getEndStation()));
-                                trainStationRemainingTicket.put("8", selectSeatMargin(trainId, 8, each.getStartStation(), each.getEndStation()));
-                                trainStationRemainingTicket.put("13", selectSeatMargin(trainId, 13, each.getStartStation(), each.getEndStation()));
-                                String actualKeySuffix = CacheUtil.buildKey(trainId, each.getStartStation(), each.getEndStation());
-                                trainStationRemainingTicketMaps.put(TRAIN_STATION_REMAINING_TICKET + actualKeySuffix, trainStationRemainingTicket);
+                                Map<String, String> remainingTicketsBySeatType = new LinkedHashMap<>();
+                                remainingTicketsBySeatType.put("6", selectSeatMargin(trainId, 6, each.getStartStation(), each.getEndStation()));
+                                remainingTicketsBySeatType.put("7", selectSeatMargin(trainId, 7, each.getStartStation(), each.getEndStation()));
+                                remainingTicketsBySeatType.put("8", selectSeatMargin(trainId, 8, each.getStartStation(), each.getEndStation()));
+                                remainingTicketsBySeatType.put("13", selectSeatMargin(trainId, 13, each.getStartStation(), each.getEndStation()));
+                                String actualKeySuffix = routeKeySuffix(trainId, each.getStartStation(), each.getEndStation());
+                                remainingTicketsByRoute.put(TRAIN_ROUTE_REMAINING_TICKETS + actualKeySuffix, remainingTicketsBySeatType);
                             }
                         }
                     }
                 } else {
-                    Map<String, String> trainStationRemainingTicket = new LinkedHashMap<>();
+                    Map<String, String> remainingTicketsBySeatType = new LinkedHashMap<>();
                     VehicleTypeEnum.findSeatTypesByCode(trainDO.getTrainType())
-                            .forEach(each -> trainStationRemainingTicket.put(String.valueOf(each), "0"));
-                    trainStationRemainingTicketMaps.put(TRAIN_STATION_REMAINING_TICKET + keySuffix, trainStationRemainingTicket);
+                            .forEach(each -> remainingTicketsBySeatType.put(String.valueOf(each), "0"));
+                    remainingTicketsByRoute.put(TRAIN_ROUTE_REMAINING_TICKETS + trainRouteSuffix, remainingTicketsBySeatType);
                 }
                 // TODO LUA 脚本执行
-                trainStationRemainingTicketMaps.forEach((cacheKey, cacheMap) -> stringRedisTemplate.opsForHash().putAll(cacheKey, cacheMap));
+                remainingTicketsByRoute.forEach((cacheKey, cacheMap) -> stringRedisTemplate.opsForHash().putAll(cacheKey, cacheMap));
             }
         } finally {
             lock.unlock();
         }
-        return Optional.ofNullable(trainStationRemainingTicketMaps.get(TRAIN_STATION_REMAINING_TICKET + keySuffix))
+        return Optional.ofNullable(remainingTicketsByRoute.get(TRAIN_ROUTE_REMAINING_TICKETS + trainRouteSuffix))
                 .orElse(new LinkedHashMap<>());
     }
 

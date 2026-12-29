@@ -216,7 +216,7 @@ public class OrderServiceImpl implements OrderService {
         } else if (orderDO.getStatus() != OrderStatusEnum.PENDING_PAYMENT.getStatus()) {
             throw new ServiceException(OrderCanalErrorCodeEnum.ORDER_CANAL_STATUS_ERROR);
         }
-        RLock lock = redissonClient.getLock(StrBuilder.create("order:canal:order_sn_").append(orderSn).toString());
+        RLock lock = redissonClient.getLock(StrBuilder.create("index12306-order-service:lock:canal-by-order-sn:").append(orderSn).toString());
         if (!lock.tryLock()) {
             throw new ClientException(OrderCanalErrorCodeEnum.ORDER_CANAL_REPETITION_ERROR);
         }
@@ -253,7 +253,7 @@ public class OrderServiceImpl implements OrderService {
         } else if (orderDO.getStatus() != OrderStatusEnum.PENDING_PAYMENT.getStatus()) {
             throw new ServiceException(OrderCanalErrorCodeEnum.ORDER_CANAL_STATUS_ERROR);
         }
-        RLock lock = redissonClient.getLock(StrBuilder.create("order:status-reversal:order_sn_").append(requestParam.getOrderSn()).toString());
+        RLock lock = redissonClient.getLock(StrBuilder.create("index12306-order-service:lock:reverse-status-by-order-sn:").append(requestParam.getOrderSn()).toString());
         if (!lock.tryLock()) {
             log.warn("订单重复修改状态，状态反转请求参数：{}", JSON.toJSONString(requestParam));
         }

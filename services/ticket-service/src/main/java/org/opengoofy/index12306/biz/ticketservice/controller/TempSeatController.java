@@ -17,7 +17,6 @@
 
 package org.opengoofy.index12306.biz.ticketservice.controller;
 
-import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import lombok.RequiredArgsConstructor;
 import org.opengoofy.index12306.biz.ticketservice.common.enums.SeatStatusEnum;
@@ -36,8 +35,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.TICKET_AVAILABILITY_TOKEN_BUCKET;
-import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.TRAIN_STATION_REMAINING_TICKET;
+import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.routeKeySuffix;
+import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.PURCHASE_TOKENS_BY_TRAIN;
+import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.TRAIN_ROUTE_REMAINING_TICKETS;
 
 /**
  * 联调临时解决方案，不在主流程中
@@ -65,10 +65,10 @@ public class TempSeatController {
         List<TrainStationRelationDO> trainStationRelationDOList = trainStationRelationMapper.selectList(Wrappers.lambdaQuery(TrainStationRelationDO.class)
                 .eq(TrainStationRelationDO::getTrainId, trainId));
         for (TrainStationRelationDO each : trainStationRelationDOList) {
-            String keySuffix = StrUtil.join("_", each.getTrainId(), each.getDeparture(), each.getArrival());
-            stringRedisTemplate.delete(TRAIN_STATION_REMAINING_TICKET + keySuffix);
+            String trainRouteSuffix = routeKeySuffix(each.getTrainId(), each.getDeparture(), each.getArrival());
+            stringRedisTemplate.delete(TRAIN_ROUTE_REMAINING_TICKETS + trainRouteSuffix);
         }
-        stringRedisTemplate.delete(TICKET_AVAILABILITY_TOKEN_BUCKET + trainId);
+        stringRedisTemplate.delete(PURCHASE_TOKENS_BY_TRAIN + trainId);
         return Results.success();
     }
 }

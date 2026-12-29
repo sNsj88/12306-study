@@ -69,7 +69,7 @@ public class PassengerController {
      * 新增乘车人
      */
     @Idempotent(
-            uniqueKeyPrefix = "index12306-user:lock_passenger-alter:",
+            uniqueKeyPrefix = "index12306-user-service:lock:modify-passengers-by-username:",
             key = "T(org.opengoofy.index12306.frameworks.starter.user.core.UserContext).getUsername()",
             type = IdempotentTypeEnum.SPEL,
             scene = IdempotentSceneEnum.RESTAPI,
@@ -85,7 +85,7 @@ public class PassengerController {
      * 修改乘车人
      */
     @Idempotent(
-            uniqueKeyPrefix = "index12306-user:lock_passenger-alter:",
+            uniqueKeyPrefix = "index12306-user-service:lock:modify-passengers-by-username:",
             key = "T(org.opengoofy.index12306.frameworks.starter.user.core.UserContext).getUsername()",
             type = IdempotentTypeEnum.SPEL,
             scene = IdempotentSceneEnum.RESTAPI,

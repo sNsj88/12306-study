@@ -39,8 +39,8 @@ import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
 import static org.opengoofy.index12306.biz.ticketservice.common.constant.Index12306Constant.ADVANCE_TICKET_DAY;
-import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.TRAIN_INFO;
-import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.TRAIN_STATION_STOPOVER_DETAIL;
+import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.TRAIN_INFO_BY_ID;
+import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.TRAIN_STOPS_BY_TRAIN_ID;
 
 /**
  * 购票流程过滤器之验证参数是否有效
@@ -59,7 +59,7 @@ public class TrainPurchaseTicketParamVerifyChainHandler implements TrainPurchase
     public void handler(PurchaseTicketReqDTO requestParam) {
         // 查询会员购票车次是否存在，通过封装后安全的 Get 方法
         TrainDO trainDO = distributedCache.safeGet(
-                TRAIN_INFO + requestParam.getTrainId(),
+                TRAIN_INFO_BY_ID + requestParam.getTrainId(),
                 TrainDO.class,
                 () -> trainMapper.selectById(requestParam.getTrainId()),
                 ADVANCE_TICKET_DAY,
@@ -82,7 +82,7 @@ public class TrainPurchaseTicketParamVerifyChainHandler implements TrainPurchase
         }
         // 车站是否存在车次中，以及车站的顺序是否正确
         String trainStationStopoverDetailStr = distributedCache.safeGet(
-                TRAIN_STATION_STOPOVER_DETAIL + requestParam.getTrainId(),
+                TRAIN_STOPS_BY_TRAIN_ID + requestParam.getTrainId(),
                 String.class,
                 () -> {
                     LambdaQueryWrapper<TrainStationDO> queryWrapper = Wrappers.lambdaQuery(TrainStationDO.class)

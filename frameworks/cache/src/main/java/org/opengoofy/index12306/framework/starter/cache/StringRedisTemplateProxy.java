@@ -54,7 +54,7 @@ public class StringRedisTemplateProxy implements DistributedCache {
     private final RedissonClient redissonClient;
 
     private static final String LUA_PUT_IF_ALL_ABSENT_SCRIPT_PATH = "lua/putIfAllAbsent.lua";
-    private static final String SAFE_GET_DISTRIBUTED_LOCK_KEY_PREFIX = "safe_get_distributed_lock_get:";
+    private static final String CACHE_LOAD_LOCK_PREFIX = "index12306-framework:lock:cache-load:";
 
     @Override
     public <T> T get(String key, Class<T> clazz) {
@@ -152,7 +152,7 @@ public class StringRedisTemplateProxy implements DistributedCache {
                 || Optional.ofNullable(bloomFilter).map(each -> !each.contains(key)).orElse(false)) {
             return result;
         }
-        RLock lock = redissonClient.getLock(SAFE_GET_DISTRIBUTED_LOCK_KEY_PREFIX + key);
+        RLock lock = redissonClient.getLock(CACHE_LOAD_LOCK_PREFIX + key);
         lock.lock();
         try {
             // 双重判定锁，减轻获得分布式锁后线程访问数据库压力

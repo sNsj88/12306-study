@@ -56,9 +56,9 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import static org.opengoofy.index12306.biz.ticketservice.common.constant.Index12306Constant.ADVANCE_TICKET_DAY;
-import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.LOCK_TICKET_AVAILABILITY_TOKEN_BUCKET;
-import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.TICKET_AVAILABILITY_TOKEN_BUCKET;
-import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.TRAIN_INFO;
+import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.LOCK_INIT_PURCHASE_TOKEN_BUCKET;
+import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.PURCHASE_TOKENS_BY_TRAIN;
+import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.TRAIN_INFO_BY_ID;
 
 /**
  * 列车车票余量令牌桶，应对海量并发场景下满足并行、限流以及防超卖等场景
@@ -88,7 +88,7 @@ public final class TicketAvailabilityTokenBucket {
      */
     public TokenResultDTO takeTokenFromBucket(PurchaseTicketReqDTO requestParam) {
         TrainDO trainDO = distributedCache.safeGet(
-                TRAIN_INFO + requestParam.getTrainId(),
+                TRAIN_INFO_BY_ID + requestParam.getTrainId(),
                 TrainDO.class,
                 () -> trainMapper.selectById(requestParam.getTrainId()),
                 ADVANCE_TICKET_DAY,
@@ -96,10 +96,10 @@ public final class TicketAvailabilityTokenBucket {
         List<RouteDTO> routeDTOList = trainStationService
                 .listTrainStationRoute(requestParam.getTrainId(), trainDO.getStartStation(), trainDO.getEndStation());
         StringRedisTemplate stringRedisTemplate = (StringRedisTemplate) distributedCache.getInstance();
-        String tokenBucketHashKey = TICKET_AVAILABILITY_TOKEN_BUCKET + requestParam.getTrainId();
+        String tokenBucketHashKey = PURCHASE_TOKENS_BY_TRAIN + requestParam.getTrainId();
         Boolean hasKey = distributedCache.hasKey(tokenBucketHashKey);
         if (!hasKey) {
-            RLock lock = redissonClient.getLock(String.format(LOCK_TICKET_AVAILABILITY_TOKEN_BUCKET, requestParam.getTrainId()));
+            RLock lock = redissonClient.getLock(String.format(LOCK_INIT_PURCHASE_TOKEN_BUCKET, requestParam.getTrainId()));
             if (!lock.tryLock()) {
                 throw new ServiceException("购票异常，请稍候再试");
             }
@@ -115,7 +115,7 @@ public final class TicketAvailabilityTokenBucket {
                             ticketAvailabilityTokenMap.put(buildCacheKey, String.valueOf(eachSeatTypeCountDTO.getSeatCount()));
                         }
                     }
-                    stringRedisTemplate.opsForHash().putAll(TICKET_AVAILABILITY_TOKEN_BUCKET + requestParam.getTrainId(), ticketAvailabilityTokenMap);
+                    stringRedisTemplate.opsForHash().putAll(PURCHASE_TOKENS_BY_TRAIN + requestParam.getTrainId(), ticketAvailabilityTokenMap);
                 }
             } finally {
                 lock.unlock();
@@ -173,7 +173,7 @@ public final class TicketAvailabilityTokenBucket {
                 })
                 .collect(Collectors.toCollection(JSONArray::new));
         StringRedisTemplate stringRedisTemplate = (StringRedisTemplate) distributedCache.getInstance();
-        String actualHashKey = TICKET_AVAILABILITY_TOKEN_BUCKET + requestParam.getTrainId();
+        String actualHashKey = PURCHASE_TOKENS_BY_TRAIN + requestParam.getTrainId();
         String luaScriptKey = StrUtil.join("_", requestParam.getDeparture(), requestParam.getArrival());
         List<RouteDTO> takeoutRouteDTOList = trainStationService.listTakeoutTrainStationRoute(String.valueOf(requestParam.getTrainId()), requestParam.getDeparture(), requestParam.getArrival());
         Long result = stringRedisTemplate.execute(actual, Lists.newArrayList(actualHashKey, luaScriptKey), JSON.toJSONString(seatTypeCountArray), JSON.toJSONString(takeoutRouteDTOList));
@@ -190,7 +190,7 @@ public final class TicketAvailabilityTokenBucket {
      */
     public void delTokenInBucket(PurchaseTicketReqDTO requestParam) {
         StringRedisTemplate stringRedisTemplate = (StringRedisTemplate) distributedCache.getInstance();
-        String tokenBucketHashKey = TICKET_AVAILABILITY_TOKEN_BUCKET + requestParam.getTrainId();
+        String tokenBucketHashKey = PURCHASE_TOKENS_BY_TRAIN + requestParam.getTrainId();
         stringRedisTemplate.delete(tokenBucketHashKey);
     }
 

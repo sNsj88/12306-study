@@ -37,8 +37,8 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
-import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.TRAIN_CARRIAGE;
-import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.LOCK_QUERY_CARRIAGE_NUMBER_LIST;
+import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.CARRIAGES_BY_TRAIN_AND_TYPE;
+import static org.opengoofy.index12306.biz.ticketservice.common.constant.RedisKeyConstant.LOCK_LOAD_TRAIN_CARRIAGES;
 /**
  * 列车车厢接口层实现
  * 公众号：马丁玩编程，回复：加群，添加马哥微信（备注：12306）获取项目资料
@@ -53,7 +53,7 @@ public class CarriageServiceImpl implements CarriageService {
 
     @Override
     public List<String> listCarriageNumber(String trainId, Integer carriageType) {
-        final String key = TRAIN_CARRIAGE + trainId;
+        final String key = CARRIAGES_BY_TRAIN_AND_TYPE + trainId;
         return safeGetCarriageNumber(
                 trainId,
                 key,
@@ -83,7 +83,7 @@ public class CarriageServiceImpl implements CarriageService {
         if (!CacheUtil.isNullOrBlank(result)) {
             return StrUtil.split(result, StrUtil.COMMA);
         }
-        RLock lock = redissonClient.getLock(String.format(LOCK_QUERY_CARRIAGE_NUMBER_LIST, trainId));
+        RLock lock = redissonClient.getLock(String.format(LOCK_LOAD_TRAIN_CARRIAGES, trainId));
         lock.lock();
         try {
             if (CacheUtil.isNullOrBlank(result = getCarriageNumber(key, carriageType))) {
