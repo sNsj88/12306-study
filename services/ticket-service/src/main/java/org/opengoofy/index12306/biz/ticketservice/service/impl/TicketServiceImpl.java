@@ -197,7 +197,8 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
         String trainsByCityPairKey = String.format(TRAIN_LIST_BY_CITY_PAIR, cityNames.get(0), cityNames.get(1));
         Map<Object, Object> trainsByRoute = stringRedisTemplate.opsForHash().entries(trainsByCityPairKey);
         if (MapUtil.isEmpty(trainsByRoute)) {
-            RLock lock = redissonClient.getLock(LOCK_LOAD_TRAINS_BY_CITY_PAIR);
+            String lockKey = String.format(LOCK_LOAD_TRAINS_BY_CITY_PAIR, cityNames.get(0), cityNames.get(1));
+            RLock lock = redissonClient.getLock(lockKey);
             lock.lock();
             try {
                 trainsByRoute = stringRedisTemplate.opsForHash().entries(trainsByCityPairKey);

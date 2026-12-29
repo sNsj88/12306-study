@@ -35,8 +35,8 @@ public final class RedisKeyConstant {
     /** Hash，按出发城市和到达城市查询。Field 为 列车ID_出发站_到达站，值为车次摘要 JSON */
     public static final String TRAIN_LIST_BY_CITY_PAIR = "index12306-ticket-service:train:list-by-city-pair:%s:%s";
 
-    /** 重建城市间车次列表的全局锁 */
-    public static final String LOCK_LOAD_TRAINS_BY_CITY_PAIR = "index12306-ticket-service:lock:load-trains-by-city-pair";
+    /** 重建城市间车次列表的按出发城市和到达城市重建车次列表的分布式锁 */
+    public static final String LOCK_LOAD_TRAINS_BY_CITY_PAIR = "index12306-ticket-service:lock:load-trains-by-city-pair:%s:%s";
 
     /** String，列车 ID、出发站、到达站 → 各席别票价 JSON 数组（分） */
     public static final String TRAIN_ROUTE_SEAT_PRICES = "index12306-ticket-service:train:route:seat-prices:%s:%s:%s";
