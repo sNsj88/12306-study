@@ -168,23 +168,36 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
         // 责任链模式 验证城市名称是否存在、不存在加载缓存以及出发日期不能小于当前日期等等
         ticketPageQueryAbstractChainContext.handler(TicketChainMarkEnum.TRAIN_QUERY_FILTER.name(), requestParam);
         StringRedisTemplate stringRedisTemplate = (StringRedisTemplate) distributedCache.getInstance();
-        // 列车查询逻辑较为复杂，详细解析文章查看 https://nageoffer.com/12306/question
-        // v1 版本存在严重的性能深渊问题，v2 版本完美的解决了该问题。通过 Jmeter 压测聚合报告得知，性能提升在 300% - 500%+
+
+        /* 列车查询逻辑较为复杂，详细解析文章查看 https://nageoffer.com/12306/question
+         v1 版本存在严重的性能深渊问题，v2 版本完美的解决了该问题。通过 Jmeter 压测聚合报告得知，性能提升在 300% - 500%+*/
+
+        //查redis缓存，查前端传递过来的出发地和目的地的编码对应的地区名称
         List<Object> cityNames = stringRedisTemplate.opsForHash()
                 .multiGet(STATION_CODE_TO_CITY_NAME, Lists.newArrayList(requestParam.getFromStation(), requestParam.getToStation()));
+        //看一下查redis为null的个数
         long count = cityNames.stream().filter(Objects::isNull).count();
+        //大于0说明redis中没有code-to-name对应的缓存
         if (count > 0) {
+            //获取锁，全局锁，所有要根据code查城市名称的请求都竞争这把锁，缓存重建的就是所有的code-to-name的映射
             RLock lock = redissonClient.getLock(LOCK_LOAD_STATION_CITY_MAP);
             lock.lock();
             try {
+                //再次查询redis，看是否已经由其他线程重建缓存
                 cityNames = stringRedisTemplate.opsForHash()
                         .multiGet(STATION_CODE_TO_CITY_NAME, Lists.newArrayList(requestParam.getFromStation(), requestParam.getToStation()));
                 count = cityNames.stream().filter(Objects::isNull).count();
+                //二次查询还是没有缓存，就行进重建
                 if (count > 0) {
+                    //查数据库t_station（站点）表的所有记录
                     List<StationDO> stationDOList = stationMapper.selectList(Wrappers.emptyWrapper());
+                    //创建一个空map，存储code-name的映射
                     Map<String, String> stationCodeToCityName = new HashMap<>();
+                    //循环遍历按code-name放进map
                     stationDOList.forEach(each -> stationCodeToCityName.put(each.getCode(), each.getRegionName()));
+                    //已Hash结构放进redis
                     stringRedisTemplate.opsForHash().putAll(STATION_CODE_TO_CITY_NAME, stationCodeToCityName);
+                    //把cityNames变成一个新集合，并放入前端传递进来对应的城市名
                     cityNames = new ArrayList<>();
                     cityNames.add(stationCodeToCityName.get(requestParam.getFromStation()));
                     cityNames.add(stationCodeToCityName.get(requestParam.getToStation()));
@@ -193,20 +206,31 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
                 lock.unlock();
             }
         }
+        //存储车次对象集合，用于后续票价、余票查询及结果返回
         List<TicketListDTO> seatResults = new ArrayList<>();
+        //拼接“出发地:目的地”后缀，拼成映射value为两城市间车次信息的key
         String trainsByCityPairKey = String.format(TRAIN_LIST_BY_CITY_PAIR, cityNames.get(0), cityNames.get(1));
+        //查询redis缓存的两个城市间的车次信息，由于是Hash结构，用map接收，Value的key是“train_id”_“出发站”_“目的站”，value是组装好的车次信息
+        //存储城市间车次的 Redis Hash 数据，用于读取和重建车次缓存
         Map<Object, Object> trainsByRoute = stringRedisTemplate.opsForHash().entries(trainsByCityPairKey);
+        //如果为空，说明此时redis中没有缓存
         if (MapUtil.isEmpty(trainsByRoute)) {
+            //获取按出发城市和到达城市为粒度的分布式锁
             String lockKey = String.format(LOCK_LOAD_TRAINS_BY_CITY_PAIR, cityNames.get(0), cityNames.get(1));
             RLock lock = redissonClient.getLock(lockKey);
             lock.lock();
             try {
+                //再次按映射value为两城市间车次信息的key查redis缓存，看是否已经被重建
                 trainsByRoute = stringRedisTemplate.opsForHash().entries(trainsByCityPairKey);
+                //二次查询还为空，需要由本线程重建缓存
                 if (MapUtil.isEmpty(trainsByRoute)) {
+                    //查询数据库列车站点关系表，该表存储了所有车次的可乘坐区间，直接根据出发地和目的地就能查询到所有车次
                     LambdaQueryWrapper<TrainStationRelationDO> queryWrapper = Wrappers.lambdaQuery(TrainStationRelationDO.class)
                             .eq(TrainStationRelationDO::getStartRegion, cityNames.get(0))
                             .eq(TrainStationRelationDO::getEndRegion, cityNames.get(1));
                     List<TrainStationRelationDO> trainStationRelationList = trainStationRelationMapper.selectList(queryWrapper);
+                    //遍历查询到的对应乘坐区间的记录，根据train_id字段查询对应车次信息，进行车次信息的组装
+                    //同样先查缓存，没有就查t_train表重建缓存
                     for (TrainStationRelationDO each : trainStationRelationList) {
                         TrainDO trainDO = distributedCache.safeGet(
                                 TRAIN_INFO_BY_ID + each.getTrainId(),
@@ -214,6 +238,7 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
                                 () -> trainMapper.selectById(each.getTrainId()),
                                 ADVANCE_TICKET_DAY,
                                 TimeUnit.DAYS);
+                        //两确定城市间车次信息的组装，与列车有关的信息从trainDO获取，其余都从根据区间查询到的车次记录获取
                         TicketListDTO result = new TicketListDTO();
                         result.setTrainId(String.valueOf(trainDO.getId()));
                         result.setTrainNumber(trainDO.getTrainNumber());
@@ -233,20 +258,27 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
                         result.setDaysArrived((int) betweenDay);
                         result.setSaleStatus(new Date().after(trainDO.getSaleTime()) ? 0 : 1);
                         result.setSaleTime(convertDateToLocalTime(trainDO.getSaleTime(), "MM-dd HH:mm"));
+                        //组装完向车次集合添加一个两城市间的车次
                         seatResults.add(result);
+                        //向map中放一个两个城市的车次信息的映射
                         trainsByRoute.put(CacheUtil.buildKey(String.valueOf(each.getTrainId()), each.getDeparture(), each.getArrival()), JSON.toJSONString(result));
                     }
+                    //重建redis两城市间车次信息的缓存
                     stringRedisTemplate.opsForHash().putAll(trainsByCityPairKey, trainsByRoute);
                 }
             } finally {
                 lock.unlock();
             }
         }
+        //如果没有经过重建缓存，那么seatResults就是空的，就从trainsByRoute这个map中获取车次信息
         seatResults = CollUtil.isEmpty(seatResults)
                 ? trainsByRoute.values().stream().map(each -> JSON.parseObject(each.toString(), TicketListDTO.class)).toList()
                 : seatResults;
+        //根据时间对车次做排序
         seatResults = seatResults.stream().sorted(new TimeStringComparator()).toList();
+        //对每个车次进行遍历
         for (TicketListDTO each : seatResults) {
+            //根据车次id，乘坐区间，可查到对应的车次的所有席位类型的对应区间票价
             String trainStationPriceStr = distributedCache.safeGet(
                     String.format(TRAIN_ROUTE_SEAT_PRICES, each.getTrainId(), each.getDeparture(), each.getArrival()),
                     String.class,
@@ -260,12 +292,19 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
                     ADVANCE_TICKET_DAY,
                     TimeUnit.DAYS
             );
+            //将查询到的包含席位类别和对应价格JSON转成实体
             List<TrainStationPriceDO> trainStationPriceDOList = JSON.parseArray(trainStationPriceStr, TrainStationPriceDO.class);
+            //创建一个席位类别集合，将来放不同的席位信息（类型，数量，价格，是否候补）
             List<SeatClassDTO> seatClassList = new ArrayList<>();
+            //遍历包含乘坐区间，不同席位类别，以及席位价格的列车站点价格实体集合
             trainStationPriceDOList.forEach(item -> {
+                //获取席位类型
                 String seatType = String.valueOf(item.getSeatType());
+                //根据车次id，出发站，目的站，拼接redis的key
                 String trainRouteSuffix = routeKeySuffix(each.getTrainId(), item.getDeparture(), item.getArrival());
+                //用前面拼接的key（车次id，出发站，目的站），和此次遍历的席位类型获取到缓存中的剩余票数
                 Object quantityObj = stringRedisTemplate.opsForHash().get(TRAIN_ROUTE_REMAINING_TICKETS + trainRouteSuffix, seatType);
+                //判断redis查询结果，非空直接转换类型使用，为空通过seatMarginCacheLoader重建缓存返回席位类别与余票的映射，再找到此次遍历的席位类型的剩余票数
                 int quantity = Optional.ofNullable(quantityObj)
                         .map(Object::toString)
                         .map(Integer::parseInt)
@@ -273,10 +312,13 @@ public class TicketServiceImpl extends ServiceImpl<TicketMapper, TicketDO> imple
                             Map<String, String> seatMarginMap = seatMarginCacheLoader.load(String.valueOf(each.getTrainId()), seatType, item.getDeparture(), item.getArrival());
                             return Optional.ofNullable(seatMarginMap.get(String.valueOf(item.getSeatType()))).map(Integer::parseInt).orElse(0);
                         });
+                //添加一种席位信息（类型，数量，价格，是否候补）
                 seatClassList.add(new SeatClassDTO(item.getSeatType(), quantity, new BigDecimal(item.getPrice()).divide(new BigDecimal("100"), 1, RoundingMode.HALF_UP), false));
             });
+            //放入此次遍历的车次实体中
             each.setSeatClassList(seatClassList);
         }
+        //封装数据返回
         return TicketPageQueryRespDTO.builder()
                 .trainList(seatResults)
                 .departureStationList(buildDepartureStationList(seatResults))
